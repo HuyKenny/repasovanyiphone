@@ -1031,8 +1031,16 @@ def model_faq(ctx, m, offers):
     items = [(f'Kolik stojí {m["name"]}?', f'Repasovaný nebo použitý {m["name"]} stojí dnes od {kc(min(o["pc"] for o in rf))}. Podle kvality: {gtxt}.'
               + (f' Nový kus stojí od {kc(new_low)}.' if new_low else '') + ' Ceny kontrolujeme každou noc.'),
              (f'Kdy vyšel {m["name"]}?', f'{m["name"]} Apple představil v roce {m["year"]}' + (f', dnes je mu {age} {plural(age, "rok", "roky", "let")}' if age else '')
-              + f'. Má čip {m["chip"]}, displej {str(m["display"]).replace(".", ",")}″ a konektor {m["port"]}.'),
+              + f'. Má čip {m["chip"]}, displej {str(m["display"]).replace(".", ",")}″ a konektor {m["port"]}. <a href="/pruvodce/kdy-vysel-iphone/">Kdy vyšly ostatní iPhony</a>'),
              ((f'Kdy skončí podpora {m["name"]}?' if ios_ok(m) else f'Dostává {m["name"]} ještě aktualizace iOS?'), sup),
+             (f'Jak restartovat {m["name"]}?', (
+                 'Podržte boční tlačítko a jedno z tlačítek hlasitosti, až se objeví posuvník, a posuňte ho; zapnete podržením bočního tlačítka. '
+                 'Když telefon zamrzne, stiskněte a pusťte zvýšení hlasitosti, pak snížení hlasitosti a držte boční tlačítko do loga Apple. '
+                 if m["bio"] == "Face ID" else
+                 'Podržte boční tlačítko, až se objeví posuvník, a posuňte ho; zapnete podržením bočního tlačítka. '
+                 + ('Když zamrzne, držte zároveň tlačítko snížení hlasitosti a boční tlačítko do loga Apple. ' if m["slug"].startswith("iphone-7") else
+                    'Když zamrzne, stiskněte a pusťte zvýšení hlasitosti, pak snížení hlasitosti a držte boční tlačítko do loga Apple. '))
+              + '<a href="/pruvodce/jak-restartovat-iphone/">Restart, vypnutí a vynucený restart</a>'),
              ("Co znamená kvalita A, B a C?",
               "Kvalita popisuje vzhled, ne funkčnost: A+ je jako nový, A má stopy viditelné jen zblízka, B jemné škrábance na rámu nebo zádech a C viditelné známky "
               'používání. Všechny obchody převádíme na tuhle jednu stupnici. <a href="/pruvodce/stavy/">Co přesně jednotlivé kvality znamenají</a>'),
@@ -1985,12 +1993,18 @@ def page_buy(out, ctx):
             top = rows[0][0]
             sec.append(f'<h2>Rozpočet {lab}</h2><p>Nejnovější model, který se vejde v dobré kvalitě: <strong>{E(top["name"])}</strong> ({top["year"]}, čip {E(top["chip"])}).</p>'
                        + cat_rows(ctx, rows, 5))
-    body = f"""<div class="wrap"><header class="mhead"><p class="eyebrow">Podle cen z {date_cz(TODAY)}</p><h1>Jaký iPhone koupit? Doporučení podle rozpočtu</h1>
+    newest_m = [m for m in newest_models()[0] if "Pro" in m["name"]] or newest_models()[0]
+    faq = [("Který iPhone je nejlepší?", f"Nejvýkonnější jsou nejnovější modely ({', '.join(m['name'] for m in newest_m)}), ale nejlepší poměr ceny a výkonu mají "
+            "repasy jeden až tři roky starých modelů: dostávají aktuální iOS ještě roky a stojí o tisíce méně. Konkrétní tipy podle rozpočtu jsou výše."),
+           ("Jaký iPhone koupit do 10 000 Kč?", "Nejnovější model, který se dnes do rozpočtu vejde v kvalitě B a lepší, najdete v sekci pro daný rozpočet; seznam se přepočítává každou noc z nabídek obchodů."),
+           ("Vyplatí se koupit starší iPhone?", "Ano, pokud dostává aktuální iOS 26 a 27: to platí pro iPhone 11 a novější a pro SE 2. generace. Starší modely (XS, X, 8) jsou levné, ale přicházejí o nové funkce a aplikace.")]
+    body = f"""<div class="wrap"><header class="mhead"><p class="eyebrow">Podle cen z {date_cz(TODAY)}</p><h1>Nejlepší iPhone {TODAY.year}: jaký koupit podle rozpočtu</h1>
 <p class="lead">Pro každý rozpočet nejnovější modely, které se do něj dnes vejdou v kvalitě B a lepší a dostávají aktuální iOS. Přepočítává se každou noc.</p></header>
-<div class="buyguide">{"".join(sec)}</div></div>"""
-    out.page("/jaky-iphone-koupit/", layout(ctx, path="/jaky-iphone-koupit/", title=f"Jaký iPhone koupit v roce {TODAY.year} – podle rozpočtu",
-                                            desc="Který iPhone koupit za 6, 10, 15 nebo 22 tisíc? Doporučení podle dnešních cen, podpory iOS a kvality.",
-                                            body=body, crumbs=[("/", "Repasované iPhony"), ("/jaky-iphone-koupit/", "Jaký iPhone koupit")]))
+<div class="buyguide">{"".join(sec)}</div>
+<section class="sec"><h2>Časté otázky</h2>{faq_html(faq)}</section></div>"""
+    out.page("/jaky-iphone-koupit/", layout(ctx, path="/jaky-iphone-koupit/", title=f"Nejlepší iPhone {TODAY.year}: jaký koupit podle rozpočtu",
+                                            desc="Nejlepší iPhone za 6, 10, 15 nebo 22 tisíc? Doporučení podle dnešních cen, podpory iOS a kvality, přepočítané každou noc.",
+                                            body=body, ld=[faq_ld(faq)], crumbs=[("/", "Repasované iPhony"), ("/jaky-iphone-koupit/", "Nejlepší iPhone")]))
 
 
 REVIEW_SHOPS = ("jabkolevne", "mobilegear", "iphonemarket")   # specialists people search by name ("jabkolevně recenze" 1 000/month, KD 0)
@@ -2102,6 +2116,22 @@ def ios_table(ctx):
             + "".join(tr) + "</tbody></table></div>")
 
 
+def release_table(ctx):
+    """Launch year of every model (data/models.json), grouped newest first, with the lowest second-hand price we see."""
+    tr = []
+    for m in sorted(MODELS, key=lambda m: -m["year"]):   # stable: keeps the models.json order within a year
+        lo = low_of(ctx, m["slug"])
+        tr.append(f'<tr><th scope="row">{link_m(m, "") if ctx["by_model"].get(m["slug"]) else E(m["name"])}</th><td>{m["year"]}</td><td>{E(m["chip"])}</td>'
+                  f'<td>{str(m["display"]).replace(".", ",")}"</td><td>{"ano" if ios_ok(m) else "ne"}</td><td class="num">{kc(lo) if lo else "–"}</td></tr>')
+    return ('<div class="tscroll"><table class="ptable cmp"><thead><tr><th>Model</th><th>Vyšel</th><th>Čip</th><th>Displej</th><th>iOS 26 a 27</th>'
+            '<th>Z druhé ruky od</th></tr></thead><tbody>' + "".join(tr) + "</tbody></table></div>")
+
+
+def newest_models():
+    y = max(m["year"] for m in MODELS)
+    return [m for m in MODELS if m["year"] == y], y
+
+
 def load_guides():
     pf = APP / "content/guides/photos.json"
     photos = json.loads(pf.read_text()) if pf.exists() else {}   # featured photos (Pexels), downloaded once to static/img/guides/
@@ -2137,7 +2167,7 @@ def slugify(t):
 
 
 GUIDE_ICON = {"tag": "coins", "refresh": "return", "phone": "tools", "box": "bag"}   # guide icon names -> files in static/img/ui
-GUIDE_GROUPS = [("zaklady", "Než začnete"), ("vyber", "Jak vybrat"), ("kontrola", "Kontrola a bezpečnost"), ("po", "Po nákupu")]
+GUIDE_GROUPS = [("zaklady", "Než začnete"), ("vyber", "Jak vybrat"), ("kontrola", "Kontrola a bezpečnost"), ("po", "Po nákupu"), ("navody", "Návody k ovládání")]
 
 
 def guide_html(ctx, g):
@@ -2145,7 +2175,10 @@ def guide_html(ctx, g):
     rep_ = {"{{GRADE_TABLE}}": lambda: grade_table(ctx), "{{IOS_TABLE}}": lambda: ios_table(ctx), "{{SHOP_TABLE}}": lambda: shop_table(ctx),
             "{{BATTERY_STATS}}": lambda: battery_stats(ctx), "{{N_OFFERS}}": lambda: num(len(rf)), 
             "{{LOW_PRICE}}": lambda: kc(min(o["pc"] for o in rf)), "{{VF_URL}}": lambda: VODAFONE,
-            "{{VYKUP_TABLE}}": lambda: vykup_table(ctx), "{{VYKUP_SHOPS}}": lambda: vykup_shops(ctx)}
+            "{{VYKUP_TABLE}}": lambda: vykup_table(ctx), "{{VYKUP_SHOPS}}": lambda: vykup_shops(ctx),
+            "{{RELEASE_TABLE}}": lambda: release_table(ctx),
+            "{{NEWEST}}": lambda: " a ".join(", ".join(link_m(m, "") if ctx["by_model"].get(m["slug"]) else E(m["name"]) for m in newest_models()[0]).rsplit(", ", 1)),
+            "{{NEWEST_YEAR}}": lambda: str(newest_models()[1])}
     h = g["html"]
     for k, f in rep_.items():
         if k in h:

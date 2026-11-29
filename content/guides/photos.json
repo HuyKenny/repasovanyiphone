@@ -138,5 +138,75 @@
   "by": "RDNE Stock project",
   "site": "Pexels",
   "url": "https://www.pexels.com/photo/close-up-shot-of-a-person-holding-an-iphone-5699374/"
+ },
+ "jak-restartovat-iphone": {
+  "src": "/img/guides/jak-restartovat-iphone.webp",
+  "alt": "Ruka drží vypnutý iPhone s tlačítkem plochy",
+  "by": "Wajahat Ahmad Khan",
+  "site": "Pexels",
+  "url": "https://www.pexels.com/photo/person-holding-black-iphone-4-3639946/"
+ },
+ "apple-id": {
+  "src": "/img/guides/apple-id.webp",
+  "alt": "Nový bílý iPhone vytažený z krabice",
+  "by": "Luis Quintero",
+  "site": "Pexels",
+  "url": "https://www.pexels.com/photo/a-person-holding-a-smartphone-6370364/"
+ },
+ "kdy-vysel-iphone": {
+  "src": "/img/guides/kdy-vysel-iphone.webp",
+  "alt": "iPad a dva iPhony různých generací na stole",
+  "by": "cottonbro studio",
+  "site": "Pexels",
+  "url": "https://www.pexels.com/photo/person-holding-white-ipad-beside-white-ipad-3945682/"
+ },
+ "icloud-fotky-zaloha": {
+  "src": "/img/guides/icloud-fotky-zaloha.webp",
+  "alt": "Galerie fotek na displeji iPhonu",
+  "by": "cottonbro studio",
+  "site": "Pexels",
+  "url": "https://www.pexels.com/photo/person-holding-white-samsung-android-smartphone-5052876/"
+ },
+ "airdrop": {
+  "src": "/img/guides/airdrop.webp",
+  "alt": "Dva lidé si přikládají telefony k sobě",
+  "by": "Belvedere Agency",
+  "site": "Pexels",
+  "url": "https://www.pexels.com/photo/close-up-of-hands-holding-smartphones-outdoors-28971395/"
+ },
+ "nahravani-hovoru-iphone": {
+  "src": "/img/guides/nahravani-hovoru-iphone.webp",
+  "alt": "Žena telefonuje s iPhonem u ucha",
+  "by": "kaboompics",
+  "site": "Pexels",
+  "url": "https://www.pexels.com/photo/smiling-woman-talking-on-cellphone-5398931/"
+ },
+ "odblokovat-iphone": {
+  "src": "/img/guides/odblokovat-iphone.webp",
+  "alt": "Zamčená obrazovka iPhonu s hodinami",
+  "by": "Sarah Blocksidge",
+  "site": "Pexels",
+  "url": "https://www.pexels.com/photo/close-up-photo-of-hand-holding-smartphone-with-date-and-time-on-screen-display-13628543/"
+ },
+ "zrcadleni-iphone-na-tv": {
+  "src": "/img/guides/zrcadleni-iphone-na-tv.webp",
+  "alt": "iPhone v ruce před televizí",
+  "by": "Stefan Coders",
+  "site": "Pexels",
+  "url": "https://www.pexels.com/photo/person-holding-blue-iphone-5-c-5146492/"
+ },
+ "nahravani-obrazovky-screenshot": {
+  "src": "/img/guides/nahravani-obrazovky-screenshot.webp",
+  "alt": "Ovládací centrum na displeji iPhonu",
+  "by": "Jakub Zerdzicki",
+  "site": "Pexels",
+  "url": "https://www.pexels.com/photo/modern-workspace-with-smartphone-and-stylus-39225972/"
+ },
+ "z-androidu-na-iphone": {
+  "src": "/img/guides/z-androidu-na-iphone.webp",
+  "alt": "Dva chytré telefony vedle sebe v rukou",
+  "by": "Viralyft",
+  "site": "Pexels",
+  "url": "https://www.pexels.com/photo/couple-using-instagram-in-car-16840499/"
  }
 }
