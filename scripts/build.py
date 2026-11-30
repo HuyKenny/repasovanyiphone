@@ -2007,6 +2007,10 @@ def page_buy(out, ctx):
                                             body=body, ld=[faq_ld(faq)], crumbs=[("/", "Repasované iPhony"), ("/jaky-iphone-koupit/", "Nejlepší iPhone")]))
 
 
+# Sister sites (Kenny 30. 11. 2026, seo/linkbuilding/graf.md): kuponmat store pages link back to OTHER repasovanyiphone pages, never /obchody/<s>/.
+KUPONMAT_STORE = {"mobilegear": "mobilegear-cz", "jabkolevne": "jabkolevne-cz", "iphonemarket": "iphonemarket-cz", "istyle": "istyle-cz",
+                  "smarty": "smarty-cz", "allegro": "allegro-cz", "aukro": "aukro-cz"}
+KRATKERECENZE = {"istyle": "https://kratkerecenze.cz/recenze-istyle-cz/", "aukro": "https://kratkerecenze.cz/recenze-aukro-cz/"}
 REVIEW_SHOPS = ("jabkolevne", "mobilegear", "iphonemarket")   # specialists people search by name ("jabkolevně recenze" 1 000/month, KD 0)
 
 
@@ -2067,8 +2071,15 @@ def page_shops(out, ctx):
                + (f' data-copy="{E(c0["code"])}">Koupit s kódem u {E(sh["name"])}' if c0 else f'>Přejít do obchodu {E(sh["name"])}')
                + '</a><small>Konkrétní iPhone vyberete níže, ceny jsou včetně platných slevových kódů.</small></p>')
         review = shop_review(ctx, s, of) if s in REVIEW_SHOPS else ""
+        ext = ""
+        if s in KUPONMAT_STORE:
+            ext += (f'<p>Další slevové kódy a akce {E(sh["name"])} včetně jejich platnosti najdete na stránce '
+                    f'<a href="https://kuponmat.cz/shop/{KUPONMAT_STORE[s]}/">kódy {E(sh["name"])} na Kuponmat.cz</a>.</p>')
+        if s in KRATKERECENZE:
+            ext += (f'<p>Jak u {E(sh["name"])} probíhá doprava, vrácení a reklamace, shrnuje '
+                    f'<a href="{KRATKERECENZE[s]}">recenze {E(sh["name"])} na Kratkerecenze.cz</a>.</p>')
         body = f"""<div class="wrap"><header class="mhead shophead">{shop_logo(s, 40)}<h1>{E(sh["name"])}: iPhony a ceny</h1><p class="lead">{info.get("lead", "")}</p>{cbox}{cta}</header>
-<section class="sec two"><div class="prose">{info.get("text", "")}<h2>Nabídka podle kvality</h2><ul class="gdist">{dist}</ul></div>
+<section class="sec two"><div class="prose">{info.get("text", "")}{ext}<h2>Nabídka podle kvality</h2><ul class="gdist">{dist}</ul></div>
 <aside class="card"><dl class="specs"><dt>Nabídek</dt><dd>{num(len(of))}</dd><dt>Cena od</dt><dd>{kc(min(o["pc"] for o in of))}</dd><dt>Web</dt><dd>{E(sh["domain"])}</dd></dl></aside></section>
 {review}<section class="sec"><h2>Nejlevnější kus každého modelu</h2>{cat_rows(ctx, rows, 30)}</section></div>"""
         out.page(f"/obchody/{s}/", layout(ctx, path=f"/obchody/{s}/", title=(f"{sh['name']} recenze: nabídka, ceny a slevový kód" if s in REVIEW_SHOPS else f"{sh['name']} – iPhony, ceny a slevové kódy"),
