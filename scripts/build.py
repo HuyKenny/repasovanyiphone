@@ -2331,7 +2331,7 @@ def vykup_calc(ctx):
 <div class="step"><h3 class="step-h"><span class="n">3</span>Stav <a class="step-help" href="/pruvodce/stavy/">co znamená A, B, C?</a></h3><div class="gcards three" data-vg>{gc}</div></div>
 <div class="step"><h3 class="step-h"><span class="n">4</span>Kondice baterie <a class="step-help" href="/pruvodce/baterie/">kde ji zjistím?</a></h3><div class="pills" data-vbat>{bats}</div>
 <label class="vok"><input type="checkbox" data-vok checked> Telefon je plně funkční, displej ani záda nejsou prasklé</label></div>
-<div class="result vres" data-vres aria-live="polite">{vyk_result(ctx, V, checked, rf, other, dm, dgb, dg, dbat)}</div></section>"""
+<div class="result vres" data-vres aria-live="polite">{vyk_result(ctx, V, checked, rf, other, dm, dgb, dg, dbat)}</div></section><!--/vcalc-->"""
 
 
 def vykup_prices(ctx):
@@ -2433,10 +2433,13 @@ def page_guides(out, ctx):
         hero = (f'<figure class="ghero"><img src="{photo["src"]}" alt="{E(photo.get("alt", ""))}" width="1200" height="630" fetchpriority="high">'
                 f'<figcaption>Foto: {E(photo.get("by", ""))}, {E(photo.get("site", "Pexels"))}</figcaption></figure>') if photo.get("src") else ""
         upd = g.get("updated", TODAY.isoformat())
-        body = (f'<div class="wrap"><article class="prose art"><h1>{E(g["h1"])}</h1><p class="meta muted">Aktualizováno {date_cz(dt.date.fromisoformat(upd))} · '
+        if "<!--/vcalc-->" in html_:     # calculator landing: the tool first, the table of contents under it
+            html_, toc_html = html_.replace("<!--/vcalc-->", toc_html, 1), ""
+        land = " land" if g.get("landing") else ""
+        body = (f'<div class="wrap"><article class="prose art{land}"><h1>{E(g["h1"])}</h1><p class="meta muted">Aktualizováno {date_cz(dt.date.fromisoformat(upd))} · '
                 f'ceny a počty z {date_cz(TODAY)}</p>{hero}{toc_html}{html_}{pick_box(ctx, g["slug"])}'
                 + (f'<h2 id="caste-otazky">Časté otázky</h2>{faq_html(faq)}' if faq else "")
-                + f'</article><section class="sec"><h2>Další průvodci</h2><ul class="chips">{others}</ul></section></div>')
+                + f'</article><section class="sec{land}"><h2>Další průvodci</h2><ul class="chips">{others}</ul></section></div>')
         art = {"@context": "https://schema.org", "@type": "Article", "headline": g["h1"], "description": g["desc"], "inLanguage": "cs",
                "datePublished": g.get("published", "2026-11-25"), "dateModified": upd, "mainEntityOfPage": SITE + path,
                "author": {"@type": "Organization", "name": BRAND, "url": SITE + "/o-webu/"},
