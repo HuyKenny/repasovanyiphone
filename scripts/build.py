@@ -1133,7 +1133,7 @@ def page_model(out, ctx, m, offers, gb=None):
 <section class="sec"><h2>Ceník podle paměti a kvality</h2><p class="muted">Nejnižší cena v každé kombinaci (všechny barvy, včetně platných slevových kódů). Sloupec „Nový“ je nejlevnější nový kus.</p>{price_table(ctx, m, offers)}</section>
 <section class="sec two"><div class="prose"><h2>Vyplatí se {E(m["name"])} z druhé ruky?</h2>{model_text(ctx, m, offers)}{storage_text(gb) if gb else ""}{chart_html(hist)}<p class="muted">Jak se ceny mění u dalších modelů, ukazuje <a href="/ceny-iphonu/">vývoj cen repasovaných iPhonů</a> (graf, CSV a metodika).</p></div>
 <aside><div class="card"><h2>Technický list</h2>{specs_html(m)}</div>{tariff_box(m)}</aside></section>
-<section class="sec"><h2>Časté otázky</h2>{faq_html(items)}<p class="muted">Prodáváte starý iPhone? <a href="/vykup-iphonu/">Kde ho vykoupí a kolik si říct</a>.</p></section>
+<section class="sec"><h2>Časté otázky</h2>{faq_html(items)}<p class="muted">Prodáváte starý iPhone? <a href="/vykup-iphonu/">Výkupní kalkulačka ukáže, kolik za něj dostanete</a>.</p></section>
 {f'<section class="sec"><h2>{E(m["name"])} podle paměti</h2><ul class="chips">{gbl}</ul></section>' if gbl else ''}
 {f'<section class="sec"><h2>Kategorie</h2><ul class="chips">{cats}</ul></section>' if cats else ''}
 {f'<section class="sec"><h2>Podobné modely</h2><ul class="chips">{rel}</ul></section>' if rel else ''}
@@ -2187,6 +2187,7 @@ def guide_html(ctx, g):
             "{{BATTERY_STATS}}": lambda: battery_stats(ctx), "{{N_OFFERS}}": lambda: num(len(rf)), 
             "{{LOW_PRICE}}": lambda: kc(min(o["pc"] for o in rf)), "{{VF_URL}}": lambda: VODAFONE,
             "{{VYKUP_TABLE}}": lambda: vykup_table(ctx), "{{VYKUP_SHOPS}}": lambda: vykup_shops(ctx),
+            "{{VYKUP_CALC}}": lambda: vykup_calc(ctx), "{{VYKUP_PRICES}}": lambda: vykup_prices(ctx),
             "{{RELEASE_TABLE}}": lambda: release_table(ctx),
             "{{NEWEST}}": lambda: " a ".join(", ".join(link_m(m, "") if ctx["by_model"].get(m["slug"]) else E(m["name"]) for m in newest_models()[0]).rsplit(", ", 1)),
             "{{NEWEST_YEAR}}": lambda: str(newest_models()[1])}
@@ -2210,7 +2211,7 @@ def guide_html(ctx, g):
 
 def vykup_table(ctx):
     """/vykup-iphonu/: today's cheapest refurbished piece per model (its most common storage) = the ceiling for a trade-in or private sale.
-    Only our own prices; we publish no buy-back prices (they are the shops' and change daily)."""
+    Shop prices for refurbished pieces; the buy-back prices are in vykup_calc() above it."""
     rows = []
     for m in MODELS:
         rf = [o for o in ctx["refurb"] if o["model"] == m["slug"]]
@@ -2224,7 +2225,7 @@ def vykup_table(ctx):
         rows.append(f'<tr><th><a href="/{m["slug"]}/?pamet={gb}">{E(m["name"])}</a> <span class="muted">{P.gb_label(gb)}</span></th>{"".join(cells)}</tr>')
     return ('<div class="tscroll"><table class="ptable prt vyk"><thead><tr><th>Model, nejčastější paměť</th><th>Stav A / A+</th><th>Stav B</th><th>Stav C</th></tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table></div><p class="muted small">Nejnižší cena repasovaného kusu v obchodech v našem srovnání, {date_cz(TODAY)}, '
-            'po započtení platného slevového kódu. Ceny se aktualizují každou noc. Výkupní ceny obchodů neuvádíme, každý výkup je určuje sám podle kontroly telefonu.</p>')
+            'po započtení platného slevového kódu. Ceny se aktualizují každou noc. Výkupní ceny jsou v kalkulačce nahoře.</p>')
 
 
 def vykup_shops(ctx):
@@ -2237,6 +2238,136 @@ def vykup_shops(ctx):
                       f'data-go="{s}" data-shop="{s}" data-sp="vykup">Výkup {E(SHOP[s]["name"])}</a></li>')
     return (f'<ul class="vshops">{"".join(li)}</ul><p class="muted small">Podle stránek obchodů k {date_cz(dt.date.fromisoformat(max(SHOP[s]["terms"]["vykup"]["checked"] for s in ctx["shop_ids"] if SHOP[s].get("terms", {}).get("vykup"))))}. '
             'Postup i podmínky se můžou změnit, platí to, co obchod uvádí při výkupu.</p>') if li else ""
+
+
+# ---- buy-back calculator on /vykup-iphonu/ (Kenny 1. 12. 2026): the shops' own calculator price lists, fetched nightly (fetch.py --vykup) ----
+VYK_SHOPS = ("jabkolevne", "mobilegear")          # shops whose calculator price list is public (data/raw/vykup.json)
+VYK_G = {"a": "A", "b": "B", "c": "C"}            # our scale -> key in vykup.json (matched to the shops' wording in fetch.py)
+VYK_BAT = [(95, "95–100 %"), (90, "90–94 %"), (85, "85–89 %"), (80, "80–84 %"), (0, "pod 80 %")]
+VYK_DEF = ("iphone-13", "b", 90)
+
+
+def load_vykup():
+    f = APP / "data/raw/vykup.json"
+    d = json.loads(f.read_text()) if f.exists() else {}
+    return {s: d.get(s, {}) for s in VYK_SHOPS}, d.get("checked", "")
+
+
+def vyk_price(e, gb, g, bat):
+    """Same formula as the shops' calculators: price for the storage minus the condition and battery deductions, at least their minimum."""
+    base = (e or {}).get("gb", {}).get(str(gb))
+    if base is None:
+        return None
+    ded = e["wear"][VYK_G[g]] + next((x for lo, x in e["bat"] if bat >= lo), e["bat"][-1][1])
+    return max(e.get("min", 0), base - ded)
+
+
+def vyk_data(ctx):
+    V, checked = load_vykup()
+    models = [m for m in MODELS if any(m["slug"] in V[s] for s in VYK_SHOPS)]
+    rf = {}
+    for o in ctx["refurb"]:
+        if o["g"] in VYK_G:
+            k = (o["model"], o["gb"], o["g"])
+            rf[k] = min(rf.get(k, o["pc"]), o["pc"])
+    other = [s for s in ctx["shop_ids"] if s not in VYK_SHOPS and SHOP[s].get("terms", {}).get("vykup")]
+    return V, checked, models, rf, other
+
+
+def vyk_offers(V, slug, gb, g, bat):
+    res = [(vyk_price(V[s].get(slug), gb, g, bat), s) for s in VYK_SHOPS]
+    return sorted([r for r in res if r[0]], key=lambda r: -r[0])
+
+
+def vyk_result(ctx, V, checked, rf, other, m, gb, g, bat, ok=True):
+    """Server-rendered result; app.js (vykup block) renders the same markup."""
+    sv = lambda s: SHOP[s]["terms"]["vykup"]
+    btn = lambda s, cls="btn": (f'<a class="{cls}" href="/go/{s}/?u={sv(s)["u"]}" rel="sponsored nofollow noopener" target="_blank" data-go="{s}" data-shop="{s}" '
+                                f'data-sp="vykup">Prodat u {E(SHOP[s]["name"])}</a>')
+    offs = vyk_offers(V, m["slug"], gb, g, bat) if ok else []
+    li = []
+    for i, (pr, s) in enumerate(offs):
+        li.append(f'<li{" class=best" if i == 0 else ""}><div class="vh">{shop_logo(s, 22)}<span class="vp">až {kc(pr)}</span></div><p>{E(sv(s)["t"])}</p>{btn(s, "btn" if i == 0 else "btn ghost")}</li>')
+    rest = [s for s in VYK_SHOPS if s not in [x for _, x in offs] and V[s].get(m["slug"])] + other if ok else list(VYK_SHOPS) + other
+    for s in rest:
+        li.append(f'<li><div class="vh">{shop_logo(s, 22)}<span class="vp vq">cenu určí po kontrole</span></div><p>{E(sv(s)["t"])}</p>{btn(s, "btn ghost")}</li>')
+    name = f'{m["name"]} {P.gb_label(gb)}'
+    if offs:
+        head = f'<p class="vres-h">Za {E(name)} ve stavu {VYK_G[g]} dostanete až <b>{kc(offs[0][0])}</b></p>'
+    elif ok:
+        head = f'<p class="vres-h">{E(name)} online kalkulačky obchodů neoceňují. Cenu vám řeknou po kontrole:</p>'
+    else:
+        head = '<p class="vres-h">U nefunkčního nebo prasklého telefonu určí cenu obchod až po diagnostice. Poptejte víc výkupů:</p>'
+    ref = rf.get((m["slug"], gb, g))
+    cmp_ = (f'<p class="vcmp">Pro srovnání: repasovaný {E(name)} ve stavu {VYK_G[g]} dnes v obchodech stojí od <b>{kc(ref)}</b>. Tolik by stál, kdybyste ho kupovali. '
+            f'<a href="/{m["slug"]}/?pamet={gb}&amp;kvalita={g}">Ceny repasů {E(m["name"])}</a></p>') if ref else ""
+    note = (f'<p class="muted small">Orientační ceny podle výkupních kalkulaček obchodů k {date_cz(dt.date.fromisoformat(checked))}. '
+            'Konečnou cenu určí obchod po kontrole telefonu.</p>') if checked else ""
+    return f'{head}<ul class="vshops vres-list">{"".join(li)}</ul>{cmp_}{note}'
+
+
+def vykup_calc(ctx):
+    V, checked, models, rf, other = vyk_data(ctx)
+    if not models:
+        return ""
+    dm = next((m for m in models if m["slug"] == VYK_DEF[0]), models[0])
+    gbs = lambda m: sorted({int(g) for s in VYK_SHOPS for g in V[s].get(m["slug"], {}).get("gb", {})})
+    dgb = gbs(dm)[0]
+    _, dg, dbat = VYK_DEF
+    cfg = {"m": [[m["slug"], m["name"], gbs(m)] for m in models], "s": V, "d": checked and "{0.day}. {0.month}. {0.year}".format(dt.date.fromisoformat(checked)),   # numeric: the JS text is translated, a Czech month name would not be
+           "n": {s: SHOP[s]["name"] for s in list(VYK_SHOPS) + other}, "t": {s: SHOP[s]["terms"]["vykup"]["t"] for s in list(VYK_SHOPS) + other},
+           "u": {s: SHOP[s]["terms"]["vykup"]["u"] for s in list(VYK_SHOPS) + other}, "o": other,
+           "logo": {s: shop_logo(s, 22) for s in list(VYK_SHOPS) + other},
+           "rf": {f"{k[0]}|{k[1]}|{k[2]}": v for k, v in rf.items() if any(k[0] == m["slug"] for m in models)}}
+    opts = "".join(f'<option value="{m["slug"]}"{" selected" if m is dm else ""}>{E(m["name"])}</option>' for m in models)
+    pills = "".join(f'<button type="button" class="pill{" on" if g == dgb else ""}" data-gb="{g}" aria-pressed="{str(g == dgb).lower()}">{P.gb_label(g)}</button>' for g in gbs(dm))
+    gc = "".join(f'<button type="button" class="gcard{" on" if g == dg else ""}" data-g="{g}" aria-pressed="{str(g == dg).lower()}"><span class="gl g-{g}">{VYK_G[g]}</span>'
+                 f'<span class="gn">{E(GR[g]["name"])}</span><span class="gp">{E(GR[g]["ex"])}</span></button>' for g in VYK_G)
+    bats = "".join(f'<button type="button" class="pill{" on" if b == dbat else ""}" data-bat="{b}" aria-pressed="{str(b == dbat).lower()}">{E(t)}</button>' for b, t in VYK_BAT)
+    data = json.dumps(cfg, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return f"""<section class="vcalc" data-vyk aria-label="Výkupní kalkulačka iPhonu"><script type="application/json" id="vyk">{data}</script>
+<div class="step"><h3 class="step-h"><span class="n">1</span><label for="vyk-m">Model</label></h3><select id="vyk-m" class="vsel" data-vm>{opts}</select></div>
+<div class="step"><h3 class="step-h"><span class="n">2</span>Paměť</h3><div class="pills" data-vgb>{pills}</div></div>
+<div class="step"><h3 class="step-h"><span class="n">3</span>Stav <a class="step-help" href="/pruvodce/stavy/">co znamená A, B, C?</a></h3><div class="gcards three" data-vg>{gc}</div></div>
+<div class="step"><h3 class="step-h"><span class="n">4</span>Kondice baterie <a class="step-help" href="/pruvodce/baterie/">kde ji zjistím?</a></h3><div class="pills" data-vbat>{bats}</div>
+<label class="vok"><input type="checkbox" data-vok checked> Telefon je plně funkční, displej ani záda nejsou prasklé</label></div>
+<div class="result vres" data-vres aria-live="polite">{vyk_result(ctx, V, checked, rf, other, dm, dgb, dg, dbat)}</div></section>"""
+
+
+def vykup_prices(ctx):
+    """Every model: highest buy-back offer in condition A with a healthy battery, per storage (crawlable, the page without JS)."""
+    V, checked, models, rf, other = vyk_data(ctx)
+    rows = []
+    for m in models:
+        cells = []
+        for gb in sorted({int(g) for s in VYK_SHOPS for g in V[s].get(m["slug"], {}).get("gb", {})}):
+            o = vyk_offers(V, m["slug"], gb, "a", 95)
+            if o:
+                cells.append(f'{P.gb_label(gb)} až <b>{kc(o[0][0])}</b>')
+        if cells:
+            rows.append(f'<tr><th>{link_m(m, "") if ctx["by_model"].get(m["slug"]) else E(m["name"])}</th><td>{" · ".join(cells)}</td></tr>')
+    if not rows:
+        return ""
+    return ('<div class="tscroll"><table class="ptable vyk vykall"><thead><tr><th>Model</th><th>Nejvyšší výkupní cena podle paměti</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div><p class="muted small">Stav A, baterie nad 95 %, plně funkční telefon. Nejvyšší nabídka z výkupních kalkulaček obchodů '
+            f'k {date_cz(dt.date.fromisoformat(checked))}, konečnou cenu určí obchod po kontrole.</p>')
+
+
+def vykup_faq(ctx):
+    """FAQ with today's numbers for the models people search most."""
+    V, checked, models, rf, other = vyk_data(ctx)
+    out = []
+    for sl in ("iphone-13", "iphone-14", "iphone-15"):
+        m = next((x for x in models if x["slug"] == sl), None)
+        if not m:
+            continue
+        gb = min(int(g) for s in VYK_SHOPS for g in V[s].get(sl, {}).get("gb", {}))
+        a, b = vyk_offers(V, sl, gb, "a", 95), vyk_offers(V, sl, gb, "b", 90)
+        if a and b:
+            out.append((f"Kolik dostanu za {m['name']} ve výkupu?",
+                        f"{m['name']} {P.gb_label(gb)} vykoupí obchody ve stavu A s baterií nad 95 % až za {kc_plain(a[0][0])}, ve stavu B s baterií 90–94 % až za {kc_plain(b[0][0])} "
+                        f"(výkupní kalkulačky obchodů k {date_cz(dt.date.fromisoformat(checked))}). Konečnou cenu určí obchod po kontrole."))
+    return out
 
 
 GUIDE_PICK = {   # one factual sentence tying the guide to the comparison (what the visitor sees at the offers)
@@ -2291,10 +2422,14 @@ def page_guides(out, ctx):
                      '<a href="/levny-iphone/">nejlevnější iPhony dnes</a>.</p>' + html_[hs[2]:])
         toc_html = ('<nav class="toc" aria-label="Obsah článku"><b>Obsah</b><ol>' + "".join(f'<li><a href="#{a}">{E(t)}</a></li>' for a, t in toc) + "</ol></nav>") if len(toc) >= 3 else ""
         faq = [tuple(x) for x in g.get("faq", [])]
+        if g["slug"] == "prodej-stareho-iphonu":
+            faq = faq[:1] + vykup_faq(ctx) + faq[1:]
         same = [x for x in ctx["guides"] if x is not g and x.get("group") == g.get("group")]
         rest = [x for x in ctx["guides"] if x is not g and x not in same]
         others = "".join(f'<li><a href="{x["path"]}">{E(x["short"])}</a></li>' for x in same + rest)
         photo = g.get("photo") or {}
+        if "{{VYKUP_CALC}}" in g["html"]:
+            photo = {}     # the calculator is the first thing on the page, not a stock photo
         hero = (f'<figure class="ghero"><img src="{photo["src"]}" alt="{E(photo.get("alt", ""))}" width="1200" height="630" fetchpriority="high">'
                 f'<figcaption>Foto: {E(photo.get("by", ""))}, {E(photo.get("site", "Pexels"))}</figcaption></figure>') if photo.get("src") else ""
         upd = g.get("updated", TODAY.isoformat())

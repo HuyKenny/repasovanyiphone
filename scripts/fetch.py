@@ -3,6 +3,7 @@
 
     python3 scripts/fetch.py               # every enabled shop in data/shops.json
     python3 scripts/fetch.py jabkolevne    # only these shop ids
+    python3 scripts/fetch.py --vykup       # buy-back price lists (JabkoLevně, MobileGear) -> data/raw/vykup.json
 
 Keys come from the environment (GitHub secrets; locally from ~/ai/credentials/):
   CJ_API_KEY, CJ_CID, CJ_PID   CJ GraphQL product search
@@ -251,11 +252,109 @@ def coupons(shops):
     log(f"coupons: {len(got)} valid codes for our shops")
 
 
+# ---------------------------------------------------------------- buy-back price lists (Kenny 1. 12. 2026: výkup calculator)
+# Both shops publish their whole calculator price list: JabkoLevně as JSON (fvstudio API behind their form),
+# MobileGear as a JSON attribute (buyout-encode) on each model page. We keep the shop's own numbers, nothing estimated.
+BROWSER = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+JL_API = "https://clients.fvstudio.cz/api/buyback/list-products?slug=jabkolevne"
+MG = "https://www.mobilegear.cz"
+
+
+def _get(url):
+    req = urllib.request.Request(url, headers={"User-Agent": BROWSER, "Accept-Language": "cs"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def _gb(v):
+    m = re.match(r"\s*(\d+)\s*(GB|TB)", v or "", re.I)
+    return int(m.group(1)) * (1024 if m.group(2).upper() == "TB" else 1) if m else None
+
+
+def _model_slug(name, slugs):
+    n = re.sub(r"\s+", " ", (name or "").lower()).strip()
+    n = {"iphone se 2": "iphone se 2020", "iphone se 3": "iphone se 2022", "iphone se (2020)": "iphone se 2020", "iphone se (2022)": "iphone se 2022"}.get(n, n)
+    s = re.sub(r"[^a-z0-9]+", "-", n).strip("-")
+    s = {"iphone-se-2-2020": "iphone-se-2020", "iphone-se-3-2022": "iphone-se-2022"}.get(s, s)
+    return s if s in slugs else None
+
+
+def vykup():
+    """data/raw/vykup.json: {shop: {model: {"gb": {gb: base}, "wear": {A,B,C: deduction}, "bat": [[min %, deduction], ...], "min": floor}}}.
+    Price = base - wear - battery, at least `min` (JabkoLevně: max(10, ...), their own JS). Our A/B/C are matched by the shops' wording:
+    A = 'first look like new, minimal signs' (JL very_good, MG VÝBORNÝ), B = 'light signs' (JL good, MG VELMI DOBRÝ), C = 'heavy signs' (JL fair, MG DOBRÝ)."""
+    models = json.loads((APP / "data/models.json").read_text())
+    slugs = {m["slug"] for m in (models if isinstance(models, list) else models["models"])}
+    out, rep = {}, {}
+    old = json.loads((RAW / "vykup.json").read_text()) if (RAW / "vykup.json").exists() else {}
+    # JabkoLevně: one JSON
+    try:
+        jl, skip = {}, []
+        for p in json.loads(_get(JL_API))["data"]["products"]:
+            sl = _model_slug(p.get("name"), slugs)
+            gbs = {g: int(v["price"]) for v in p.get("variants", []) if (g := _gb(v.get("value"))) and v.get("price")}
+            wear = {w["key"]: int(w["price"]) for w in p.get("wear_conditions", [])}
+            if not sl or not gbs or not {"very_good", "good", "fair"} <= set(wear):
+                skip.append(p.get("name", "?").strip()); continue
+            bat = int({s["key"]: s["price"] for s in p.get("spare_parts", [])}.get("battery", 0))
+            jl[sl] = {"gb": gbs, "wear": {"A": wear["very_good"], "B": wear["good"], "C": wear["fair"]}, "bat": [[85, 0], [0, bat]], "min": 10}
+        out["jabkolevne"] = jl
+        rep["jabkolevne"] = {"models": len(jl), "skipped": skip}
+    except Exception as e:
+        log(f"vykup jabkolevne: FAILED ({type(e).__name__}), keeping the previous list")
+        out["jabkolevne"] = old.get("jabkolevne", {})
+    # MobileGear: one page per model
+    try:
+        mg, skip = {}, []
+        idx = _get(MG + "/vykup/kategorie/iphone")
+        for path in sorted(set(re.findall(r'href="(/vykup/kategorie/iphone/[a-z0-9-]+)"', idx))):
+            time.sleep(1.5)
+            try:
+                page = html.unescape(_get(MG + path))
+                d = json.loads(re.search(r'buyout-encode="(\{.*?\})"\s', page, re.S).group(1)) if 'buyout-encode="' in page else None
+            except Exception:
+                d = None
+            if not d:
+                skip.append(path.rsplit("/", 1)[1]); continue
+            sl = _model_slug(d.get("title"), slugs) or _model_slug(path.rsplit("/", 1)[1].replace("-", " "), slugs)
+            steps = {st["name"].lower(): st["items"] for st in d.get("steps", [])}
+            cap = next((v for k, v in steps.items() if "kapacit" in k), [])
+            cos = next((v for k, v in steps.items() if "kosmetick" in k), [])
+            bat = next((v for k, v in steps.items() if "baterie" in k), [])
+            grade = {}
+            for it in cos:
+                n = it["name"].upper()
+                for g, word in (("A", "VÝBORNÝ"), ("B", "VELMI DOBRÝ"), ("C", "DOBRÝ")):
+                    if n.startswith(word) and g not in grade:
+                        grade[g] = -int(it["value"])
+            bands = []
+            for it in bat:
+                m = re.match(r"\s*(\d+)\s*-\s*(\d+)", it["name"])
+                bands.append([int(m.group(2)) if m else 0, -int(it["value"])])
+            gbs = {g: int(d["defaultPrice"]) + int(it["value"]) for it in cap if (g := _gb(it["name"]))}
+            if not sl or not gbs or set(grade) != {"A", "B", "C"}:
+                skip.append(path.rsplit("/", 1)[1]); continue
+            mg[sl] = {"gb": gbs, "wear": grade, "bat": sorted(bands, reverse=True), "min": int(d.get("minPrice") or 0)}
+        if len(mg) < 0.5 * len(old.get("mobilegear", {})):
+            raise RuntimeError("shrank")
+        out["mobilegear"] = mg
+        rep["mobilegear"] = {"models": len(mg), "skipped": skip}
+    except Exception as e:
+        log(f"vykup mobilegear: FAILED ({type(e).__name__}), keeping the previous list")
+        out["mobilegear"] = old.get("mobilegear", {})
+    out["checked"] = time.strftime("%Y-%m-%d")
+    (RAW / "vykup.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
+    log(f"vykup: {json.dumps(rep, ensure_ascii=False)}")
+
+
 def main():
     RAW.mkdir(parents=True, exist_ok=True)
     shops = [s for s in json.loads((APP / "data/shops.json").read_text())["shops"] if s.get("enabled", True)]
     if "--coupons" in sys.argv:
         coupons(shops)
+        return
+    if "--vykup" in sys.argv:
+        vykup()
         return
     only = [a for a in sys.argv[1:] if not a.startswith("-")]
     if only:

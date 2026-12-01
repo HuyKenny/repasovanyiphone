@@ -427,3 +427,70 @@ var rpI = (function () {
   var a = document.querySelector(".nav a[aria-current]"), n = a && a.parentElement;
   if (n && n.scrollWidth > n.clientWidth) n.scrollLeft = Math.max(0, a.offsetLeft - 16);
 })();
+
+/* /vykup-iphonu/: buy-back calculator. Data <script id="vyk"> from vykup_calc() in build.py (the shops' own calculator price lists,
+   fetch.py --vykup); the markup mirrors vyk_result() there. Price = storage price - condition - battery deduction, at least the shop's minimum. */
+(function () {
+  var el = document.getElementById("vyk"), root = document.querySelector("[data-vyk]");
+  if (!el || !root) return;
+  var C = JSON.parse(el.textContent), T = rpI.T;
+  var G = { a: "A", b: "B", c: "C" };
+  var q = function (s) { return root.querySelector(s); };
+  var kc = function (v) { return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " Kč"; };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+  var gbl = function (v) { return v >= 1024 ? (v / 1024) + " TB" : v + " GB"; };
+  var model = function (sl) { for (var i = 0; i < C.m.length; i++) if (C.m[i][0] === sl) return C.m[i]; return null; };
+  var S = { m: q("[data-vm]").value, gb: +q("[data-vgb] .on").dataset.gb, g: q("[data-vg] .on").dataset.g, bat: +q("[data-vbat] .on").dataset.bat, ok: true };
+  var p = new URLSearchParams(location.search);
+  if (p.get("model") && model(p.get("model"))) S.m = p.get("model");
+  /* shop texts as the page shows them (already translated on /ua/ and /ru/) */
+  root.querySelectorAll(".vres-list li").forEach(function (li) { var a = li.querySelector("a[data-shop]"), t = li.querySelector("p"); if (a && t) C.t[a.dataset.shop] = t.textContent; });
+
+  function price(e, gb, g, bat) {
+    if (!e || e.gb[gb] == null) return null;
+    var b = e.bat[e.bat.length - 1][1];
+    for (var i = 0; i < e.bat.length; i++) if (bat >= e.bat[i][0]) { b = e.bat[i][1]; break; }
+    return Math.max(e.min || 0, e.gb[gb] - e.wear[G[g]] - b);
+  }
+  function btn(s, cls) {
+    return '<a class="' + cls + '" href="/go/' + s + "/?u=" + esc(C.u[s]) + '" rel="sponsored nofollow noopener" target="_blank" data-go="' + s + '" data-shop="' + s +
+      '" data-sp="vykup">' + esc(T("Prodat u {0}", C.n[s])) + "</a>";
+  }
+  function card(s, val, i) {
+    return "<li" + (i === 0 ? " class=best" : "") + '><div class="vh">' + C.logo[s] + (val ? '<span class="vp">' + esc(T("až {0}", kc(val))) + "</span>"
+      : '<span class="vp vq">' + esc(T("cenu určí po kontrole")) + "</span>") + "</div><p>" + esc(C.t[s]) + "</p>" + btn(s, i === 0 ? "btn" : "btn ghost") + "</li>";
+  }
+  function render() {
+    var m = model(S.m), name = m[1] + " " + gbl(S.gb), offs = [], li = [], used = {};
+    if (S.ok) Object.keys(C.s).forEach(function (s) { var v = price(C.s[s][S.m], S.gb, S.g, S.bat); if (v) offs.push([v, s]); });
+    offs.sort(function (a, b) { return b[0] - a[0]; });
+    offs.forEach(function (o, i) { used[o[1]] = 1; li.push(card(o[1], o[0], i)); });
+    Object.keys(C.s).forEach(function (s) { if (!used[s] && (!S.ok || C.s[s][S.m])) li.push(card(s, 0, 1)); });
+    C.o.forEach(function (s) { li.push(card(s, 0, 1)); });
+    var head = offs.length ? T("Za {0} ve stavu {1} dostanete až <b>{2}</b>", esc(name), G[S.g], kc(offs[0][0]))
+      : S.ok ? T("{0} online kalkulačky obchodů neoceňují. Cenu vám řeknou po kontrole:", esc(name))
+      : T("U nefunkčního nebo prasklého telefonu určí cenu obchod až po diagnostice. Poptejte víc výkupů:");
+    var ref = C.rf[S.m + "|" + S.gb + "|" + S.g];
+    var cmp = ref ? '<p class="vcmp">' + T("Pro srovnání: repasovaný {0} ve stavu {1} dnes v obchodech stojí od <b>{2}</b>. Tolik by stál, kdybyste ho kupovali.", esc(name), G[S.g], kc(ref)) +
+      ' <a href="' + rpI.lp + "/" + S.m + "/?pamet=" + S.gb + "&amp;kvalita=" + S.g + '">' + esc(T("Ceny repasů {0}", m[1])) + "</a></p>" : "";
+    var note = C.d ? '<p class="muted small">' + esc(T("Orientační ceny podle výkupních kalkulaček obchodů k {0}. Konečnou cenu určí obchod po kontrole telefonu.", C.d)) + "</p>" : "";
+    q("[data-vres]").innerHTML = '<p class="vres-h">' + head + '</p><ul class="vshops vres-list">' + li.join("") + "</ul>" + cmp + note;
+  }
+  function pills() {
+    var gbs = model(S.m)[2];
+    if (gbs.indexOf(S.gb) < 0) S.gb = gbs[0];
+    q("[data-vgb]").innerHTML = gbs.map(function (g) {
+      return '<button type="button" class="pill' + (g === S.gb ? " on" : "") + '" data-gb="' + g + '" aria-pressed="' + (g === S.gb) + '">' + gbl(g) + "</button>";
+    }).join("");
+  }
+  function mark(box, attr, v) {
+    box.querySelectorAll("button").forEach(function (b) { var on = b.dataset[attr] === String(v); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  }
+  q("[data-vm]").value = S.m;
+  q("[data-vm]").addEventListener("change", function (e) { S.m = e.target.value; pills(); render(); });
+  q("[data-vgb]").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; S.gb = +b.dataset.gb; mark(e.currentTarget, "gb", S.gb); render(); });
+  q("[data-vg]").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; S.g = b.dataset.g; mark(e.currentTarget, "g", S.g); render(); });
+  q("[data-vbat]").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; S.bat = +b.dataset.bat; mark(e.currentTarget, "bat", S.bat); render(); });
+  q("[data-vok]").addEventListener("change", function (e) { S.ok = e.target.checked; render(); });
+  if (S.m !== root.querySelector("option[selected]").value) { pills(); render(); }
+})();

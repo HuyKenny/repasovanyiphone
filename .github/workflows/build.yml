@@ -83,6 +83,7 @@ jobs:
         run: |
           python3 scripts/fetch.py
           python3 scripts/fetch.py --coupons
+          python3 scripts/fetch.py --vykup      # buy-back price lists for the /vykup-iphonu/ calculator
         env:
           CJ_API_KEY: ${{ secrets.CJ_API_KEY }}
           CJ_CID: ${{ secrets.CJ_CID }}
