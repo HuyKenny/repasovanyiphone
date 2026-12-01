@@ -653,3 +653,4 @@ body:has(.consent:not([hidden])) .buybar{display:none}
 .vykall td{white-space:normal!important;line-height:1.7}
 @media (max-width:520px){.vcalc{padding:16px 14px 2px;margin-left:-4px;margin-right:-4px}.gcards.three .gp{font-size:.72rem}}
 .art.land,.sec.land{margin-left:auto;margin-right:auto;max-width:740px}
+.prose li>a.btn:last-child,.prose .vshops .btn{padding:11px 20px;min-height:44px;max-width:100%;line-height:1.25;text-align:center}
