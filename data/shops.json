@@ -328,7 +328,7 @@
    "name": "Tera.cz",
    "domain": "tera.cz",
    "network": "dognet",
-   "dognet_chid": "GqeO8G7R",
+   "dognet_chid": "TaDdqMtm",
    "skip_title": "ZÍSKEJ ZA",
    "role": "new",
    "color": "#E2001A",
@@ -356,7 +356,7 @@
    "lw": 292,
    "lh": 120,
    "logo_src": 23106,
-   "note_network": "3. 12. 2026: temporarily the slozpc Dognet channel (GqeO8G7R) until Dognet adds repasovanyiphone.cz; own channel is TaDdqMtm."
+   "note_network": "3. 12. 2026: Dognet added repasovanyiphone.cz, own channel TaDdqMtm."
   }
  ]
 }
