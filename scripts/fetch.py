@@ -214,7 +214,7 @@ def run(shop):
     try:
         recs = cj_offers(shop) if shop["network"] == "cj" else xml_shop(shop)
     except Exception as e:
-        log(f"{shop['id']}: FAILED ({type(e).__name__}), keeping the previous file")
+        log(f"{shop['id']}: FAILED ({type(e).__name__}{': ' + str(e)[:80] if type(e) is RuntimeError else ''}), keeping the previous file")
         return {"ok": False, "error": type(e).__name__}
     prev = len(json.loads(out.read_text())) if out.exists() else 0
     if prev and len(recs) < prev * 0.5:
