@@ -351,7 +351,11 @@
     }
    },
    "new_only": true,
-   "feed_key": "dn_tera"
+   "feed_key": "dn_tera",
+   "logo": "/img/shops/tera.webp",
+   "lw": 292,
+   "lh": 120,
+   "logo_src": 23106
   }
  ]
 }
