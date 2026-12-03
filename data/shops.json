@@ -329,7 +329,6 @@
    "domain": "tera.cz",
    "network": "dognet",
    "dognet_chid": "TaDdqMtm",
-   "feed": "https://www.tera.cz/shopItemFeed.asp?File=GoCZ3003GCo.xml",
    "skip_title": "ZÍSKEJ ZA",
    "role": "new",
    "color": "#E2001A",
@@ -351,7 +350,8 @@
      }
     }
    },
-   "new_only": true
+   "new_only": true,
+   "feed_key": "dn_tera"
   }
  ]
 }
