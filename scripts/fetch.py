@@ -27,6 +27,7 @@ APP = Path(__file__).resolve().parent.parent
 RAW = APP / "data/raw"
 UA = "RepasIphoneFeed/1.0 (+https://repasovanyiphone.cz)"
 EHUB_CLICK = "https://ehub.cz/system/scripts/click.php?a_aid=052443b7&a_bid={bid}&desturl="   # a_aid is public (in every eHub link)
+DOGNET_CLICK = "https://go.dognet.com/?chid={chid}&url="   # Dognet: our public channel id (in every link) + URL-encoded product URL
 AP_CLICK = "https://tracking.affiliateport.eu/click?o={offer}&a=5453&deep_link="   # AffiliatePort: offer id + our public partner id
 
 sys.path.insert(0, str(APP / "scripts"))
@@ -128,7 +129,9 @@ def local(tag):
 
 def xml_offers(shop, resp):
     pre = (EHUB_CLICK.format(bid=shop["a_bid"]) if shop.get("network") == "ehub" else
-           AP_CLICK.format(offer=shop["ap_offer"]) if shop.get("network") == "affiliateport" else "")
+           AP_CLICK.format(offer=shop["ap_offer"]) if shop.get("network") == "affiliateport" else
+           DOGNET_CLICK.format(chid=shop["dognet_chid"]) if shop.get("network") == "dognet" else "")
+    skip_title = re.compile(shop["skip_title"], re.I) if shop.get("skip_title") else None
     for _, el in ET.iterparse(resp, events=("end",)):
         t = local(el.tag)
         if t not in ("SHOPITEM", "item", "entry"):
@@ -161,7 +164,7 @@ def xml_offers(shop, resp):
             price, was = (sale, reg) if 0 < sale < reg else (reg, 0)
             cat, desc = d.get("product_type", ""), d.get("description", "")
             prm.setdefault("condition", d.get("condition", ""))
-        if not (pid and title and url and price > 0) or not is_phone(title):
+        if not (pid and title and url and price > 0) or not is_phone(title) or (skip_title and skip_title.search(title)):
             continue
         url = url.replace("&amp;", "&")
         yield {"id": pid, "grp": d.get("ITEMGROUP_ID") or d.get("item_group_id") or "", "t": title.strip(), "d": clean(desc), "url": url, "go": pre + quote(url, safe="") if pre else url,
@@ -197,7 +200,10 @@ def xml_shop(shop):
                 g.write(chunk)
         f = g
     f.seek(0)
-    return list(xml_offers(shop, f))
+    recs = list(xml_offers(shop, f))
+    if shop.get("new_only"):       # Tera.cz: the grade of refurbished pieces is only on product pages behind WEDOS protection -> not used
+        recs = [r for r in recs if (r.get("fcond") or "").lower() == "new"]
+    return recs
 
 
 # ----------------------------------------------------------------

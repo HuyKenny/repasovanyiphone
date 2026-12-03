@@ -322,6 +322,36 @@
     "src": [],
     "sg": {}
    }
+  },
+  {
+   "id": "tera",
+   "name": "Tera.cz",
+   "domain": "tera.cz",
+   "network": "dognet",
+   "dognet_chid": "TaDdqMtm",
+   "feed": "https://www.tera.cz/shopItemFeed.asp?File=GoCZ3003GCo.xml",
+   "skip_title": "ZÍSKEJ ZA",
+   "role": "new",
+   "color": "#E2001A",
+   "terms": {
+    "checked": "2026-12-03",
+    "src": [
+     "https://www.tera.cz/typy-zbozi_d253337.html"
+    ],
+    "sg": {
+     "*": {
+      "war": 24
+     },
+     "nový": {
+      "bat": [
+       "nova",
+       100
+      ],
+      "war": 24
+     }
+    }
+   },
+   "new_only": true
   }
  ]
 }

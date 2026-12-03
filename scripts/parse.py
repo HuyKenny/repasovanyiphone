@@ -135,6 +135,11 @@ IM = {"premium": "aplus", "zánovní": "aplus", "rozbaleno": "aplus", "výborný
 AU = {"premium": "aplus", "zánovní": "aplus", "výborný": "a", "téměř výborný": "a", "velmi dobrý": "b", "dobrý": "c", "uspokojivý": "c"}
 
 
+# Tera.cz grades (their own definitions, tera.cz/typy-zbozi_d253337.html): A+ barely used, minimal wear, battery new/almost new;
+# A perfect, small wear, sufficient battery; A- wear that does not prevent use; B larger visual wear, battery may be reduced.
+TE = {"stav a+": "aplus", "stav a": "a", "stav a-": "b", "stav b": "c"}
+
+
 def grade_of(shop, r):
     """-> (grade key | None = unknown wording, shop's own wording)."""
     t, d, prm = r["t"], r.get("d", ""), r.get("prm") or {}
@@ -151,6 +156,11 @@ def grade_of(shop, r):
         m = re.search(r"\((Stav [^)]+|Zánovní|Nový|Rozbaleno|Rozbalený|Nerozbaleno|Nerozbalený)\)", t)
         s = m.group(1) if m else ""
         return JL.get(s.lower()), s
+    if sid == "tera":
+        if "refurb" in (r.get("fcond") or "").lower():
+            s = prm.get("kvalita", "")
+            return TE.get(s.lower()), s
+        return ("novy", "nový") if (r.get("fcond") or "").lower() == "new" else (None, r.get("fcond") or "")
     if sid == "smarty":
         st = (prm.get("stav zboží") or "").lower()
         m = re.search(r"\(Kategorie ([ABC])\)", t)
