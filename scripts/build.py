@@ -2082,7 +2082,7 @@ def page_shops(out, ctx):
 <section class="sec two"><div class="prose">{info.get("text", "")}{ext}<h2>Nabídka podle kvality</h2><ul class="gdist">{dist}</ul></div>
 <aside class="card"><dl class="specs"><dt>Nabídek</dt><dd>{num(len(of))}</dd><dt>Cena od</dt><dd>{kc(min(o["pc"] for o in of))}</dd><dt>Web</dt><dd>{E(sh["domain"])}</dd></dl></aside></section>
 {review}<section class="sec"><h2>Nejlevnější kus každého modelu</h2>{cat_rows(ctx, rows, 30)}</section></div>"""
-        out.page(f"/obchody/{s}/", layout(ctx, path=f"/obchody/{s}/", title=(f"{sh['name']} recenze: nabídka, ceny a slevový kód" if s in REVIEW_SHOPS else f"{sh['name']} – iPhony, ceny a slevové kódy"),
+        out.page(f"/obchody/{s}/", layout(ctx, path=f"/obchody/{s}/", title=((f"{sh['name']} recenze: nabídka, ceny, slevový kód a výkup" if (sh.get("terms") or {}).get("vykup") else f"{sh['name']} recenze: nabídka, ceny a slevový kód") if s in REVIEW_SHOPS else f"{sh['name']} – iPhony, ceny a slevové kódy"),
                                           desc=f"iPhony z {sh['name']}: {nab(len(of))} od {kc(min(o['pc'] for o in of))}, kvalita na jedné stupnici a platné slevové kódy.".replace(" ", " "),
                                           body=body, crumbs=[("/", "Repasované iPhony"), ("/obchody/", "Obchody"), (f"/obchody/{s}/", sh["name"])], index=len(of) >= 5),
                  index=len(of) >= 5)
