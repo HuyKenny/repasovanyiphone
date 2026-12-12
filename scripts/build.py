@@ -2453,6 +2453,53 @@ def page_guides(out, ctx):
                               crumbs=[("/", "Repasované iPhony")] + ([] if g.get("landing") else [("/pruvodce/", "Průvodce")]) + [(path, g["short"])]))
 
 
+def page_vykup_shops(out, ctx):
+    """/vykup-iphonu/<shop>/: what one shop pays for an old iPhone, from its public calculator price list (people search "jabkolevně výkup")."""
+    V, checked, models, rf, other = vyk_data(ctx)
+    if not checked:
+        return
+    for s in VYK_SHOPS:
+        sh, sv = SHOP[s], SHOP[s]["terms"]["vykup"]
+        rows, first = [], {}
+        for m in models:
+            e = V[s].get(m["slug"])
+            if not e:
+                continue
+            cells = []
+            for gb in sorted(int(g) for g in e.get("gb", {})):
+                pa, pb, pc = (vyk_price(e, gb, g, bat) for g, bat in (("a", 95), ("b", 90), ("c", 85)))
+                if pa and pb and pc:
+                    cells.append(f'<tr><td>{P.gb_label(gb)}</td><td>{kc(pa)}</td><td>{kc(pb)}</td><td>{kc(pc)}</td></tr>')
+                    first.setdefault(m["slug"], (gb, pa, pb))
+            if cells:
+                rows.append(f'<h3>{E(m["name"])}</h3><div class="tscroll"><table class="ptable vyk"><thead><tr><th>Paměť</th><th>Stav A</th><th>Stav B</th><th>Stav C</th></tr></thead><tbody>{"".join(cells)}</tbody></table></div>')
+        if len(rows) < 5:
+            continue
+        d = date_cz(dt.date.fromisoformat(checked))
+        faq = [(f"Jak probíhá výkup iPhonu u {sh['name']}?", sv["t"])]
+        for sl in ("iphone-13", "iphone-14", "iphone-15"):
+            m = next((x for x in models if x["slug"] == sl), None)
+            if m and sl in first:
+                gb, pa, pb = first[sl]
+                faq.append((f"Kolik dá {sh['name']} za {m['name']}?",
+                            f"Za {m['name']} {P.gb_label(gb)} nabízí {sh['name']} ve stavu A s baterií nad 95 % až {kc_plain(pa)}, ve stavu B s baterií 90–94 % až {kc_plain(pb)} (kalkulačka obchodu k {d})."))
+        oth = next(x for x in VYK_SHOPS if x != s)
+        body = (f'<div class="wrap"><article class="prose art"><h1>Výkup iPhonu {E(sh["name"])}: kolik dostanete za starý iPhone</h1>'
+                f'<p class="meta muted">Ceny z kalkulačky obchodu k {d}</p>'
+                f'<p>{E(sv["t"])}</p><p>Níže jsou nejvyšší nabídky {E(sh["name"])} podle modelu, paměti a stavu telefonu. Stav A je bez škrábanců s baterií nad 95 %, stav B má lehké známky používání a baterii 90–94 %, '
+                f'stav C výraznější stopy a baterii 85–89 %. Telefon musí být plně funkční.</p>'
+                f'<p><a class="btn" href="/go/{s}/?u={sv["u"]}" rel="sponsored nofollow noopener" target="_blank" data-go="{s}" data-shop="{s}" data-sp="vykup">Prodat u {E(sh["name"])}</a></p>'
+                f'{"".join(rows)}<p class="muted small">Orientační ceny podle výkupní kalkulačky obchodu, konečnou cenu určí obchod po kontrole telefonu.</p>'
+                f'<p>Chcete porovnat víc obchodů? <a href="/vykup-iphonu/">Výkupní kalkulačka iPhonu</a> ukáže nabídky vedle sebe, třeba i <a href="/vykup-iphonu/{oth}/">výkup u {E(SHOP[oth]["name"])}</a>. '
+                f'Nabídku prodejce a ceny prodávaných kusů najdete na stránce <a href="/obchody/{s}/">{E(sh["name"])}: iPhony a ceny</a>.</p>'
+                f'<h2 id="caste-otazky">Časté otázky</h2>{faq_html(faq)}</article></div>')
+        path = f"/vykup-iphonu/{s}/"
+        out.page(path, layout(ctx, path=path, title=short_title(f"Výkup iPhonu {sh['name']}: ceny podle modelu a stavu"),
+                              desc=f"Kolik dá {sh['name']} za starý iPhone: ceny výkupu podle modelu, paměti a stavu A, B, C, jak výkup probíhá a kde telefon prodat.",
+                              body=body, ld=[faq_ld(faq)], active=None,
+                              crumbs=[("/", "Repasované iPhony"), ("/vykup-iphonu/", "Výkup iPhonu"), (path, sh["name"])]))
+
+
 PARTNER_MAIL = "info@repasovanyiphone.cz"   # forwarded by Cloudflare Email Routing to napis@sbalit.cz
 
 
@@ -3015,6 +3062,7 @@ def main():
     page_about(out, ctx)
     page_prices(out, ctx)
     page_loan(out, ctx)
+    page_vykup_shops(out, ctx)
     page_partners(out, ctx)
     page_privacy(out, ctx)
     page_navody(out, ctx)
