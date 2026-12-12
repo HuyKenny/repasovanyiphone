@@ -348,6 +348,10 @@ def layout(ctx, *, path, title, desc, body, crumbs=None, ld=None, index=True, ac
     if crumbs and len(crumbs) > 1:
         parts = [f'<a href="{u}">{E(n)}</a>' for u, n in crumbs[:-1]] + [f'<span aria-current="page">{E(crumbs[-1][1])}</span>']
         cr = '<nav class="crumbs wrap" aria-label="Drobečková navigace">' + '<span aria-hidden="true">›</span>'.join(parts) + "</nav>"
+    byline = ""
+    if index and not native and path not in ("/", "/redakce/", "/metodika/", "/o-webu/", "/ochrana-osobnich-udaju/", "/404.html"):
+        byline = (f'<p class="byline wrap">Aktualizováno {date_cz(TODAY)} · <a href="/redakce/">Redakce Repasovanyiphone.cz</a> · '
+                  '<a href="/metodika/">Jak data zpracováváme</a></p>')
     ga, noscript = "", ""
     if GA4_ID and not STAGING:
         # Consent Mode v2: nothing is stored until the visitor agrees in the bar (app.js sends the update); GTM itself loads always.
@@ -394,12 +398,12 @@ def layout(ctx, *, path, title, desc, body, crumbs=None, ld=None, index=True, ac
 <a class="skip" href="#obsah">Přeskočit na obsah</a>
 <header class="top"><div class="wrap top-in"><a class="logo" href="/" aria-label="{BRAND} – úvod">{logo_mark()}<span>repasovaný <b>iPhone</b></span></a>
 <nav class="nav" aria-label="Hlavní">{nav}</nav>{f'<nav class="langs" aria-label="Jazyk">{langs}</nav>' if langs else ""}</div></header>
-{cr}<main id="obsah">{body}<!--l10n-note--></main>
+{cr}<main id="obsah">{body}{byline}<!--l10n-note--></main>
 <footer class="foot"><div class="wrap foot-in"><div class="about"><a class="logo" href="/">{logo_mark(30)}<span>repasovaný <b>iPhone</b></span></a>
 <p>Každou noc srovnáme nabídky obchodů s repasovanými iPhony včetně slevových kódů. Za nákup přes odkaz můžeme dostat provizi, cenu ani pořadí to nemění.
 <a href="/o-webu/">Jak web funguje</a></p></div>
 <div><h2>Modely</h2><ul>{fm}</ul></div><div><h2>Nakupujte</h2><ul>{cats}</ul></div><div><h2>Průvodce</h2><ul>{guides}</ul></div></div>
-<div class="wrap foot-legal"><a href="/o-webu/">O webu a kontakt</a><a href="/obchody/">Obchody ve srovnání</a><a href="/pro-obchody/">Pro obchody</a><a href="/ochrana-osobnich-udaju/">Ochrana osobních údajů</a>{'<a href="#" data-consent-open>Nastavení cookies</a>' if ga else ''}<span>© {TODAY.year} {BRAND}</span></div></footer>
+<div class="wrap foot-legal"><a href="/o-webu/">O webu a kontakt</a><a href="/redakce/">Redakce</a><a href="/metodika/">Metodika</a><a href="/obchody/">Obchody ve srovnání</a><a href="/pro-obchody/">Pro obchody</a><a href="/ochrana-osobnich-udaju/">Ochrana osobních údajů</a>{'<a href="#" data-consent-open>Nastavení cookies</a>' if ga else ''}<span>© {TODAY.year} {BRAND}</span></div></footer>
 {'<div class="consent" data-consentbar role="dialog" aria-label="Souhlas s cookies" hidden><p>Smíme měřit návštěvnost (Google Analytics)? Bez souhlasu nic neukládáme. <a href="/ochrana-osobnich-udaju/">Více</a></p><div><button type="button" class="btn sm" data-consent="yes">Souhlasím</button> <button type="button" class="btn sm ghost" data-consent="no">Nesouhlasím</button></div></div>' if ga else ''}
 {cfg_tag}<script type="application/json" id="l10n">{{}}</script><script>{ctx['js']}</script>{SPECULATION}</body></html>"""
 
@@ -1097,11 +1101,88 @@ def model_cats(ctx, m, offers):
     return out
 
 
-def page_model(out, ctx, m, offers, gb=None):
+COLOR_SUB_MIN = 3        # model + colour landing /<model>/<colour>/ from this many refurbished offers
+
+
+col_masc = i18n.col_masc
+
+
+def col_obj(slug, key):
+    return next((c for c in P.COLORS.get(slug, []) if c["key"] == key), None)
+
+
+def color_chips(ctx, m, skip=None):
+    slug = m["slug"]
+    rf = [o for o in ctx["by_model"].get(slug, []) if o["g"] != "novy"]
+    out = []
+    for c in P.COLORS.get(slug, []):
+        if c["key"] == skip or (slug, c["key"]) not in ctx["col_pages"]:
+            continue
+        low = min(o["pc"] for o in rf if o["col"] == c["key"])
+        out.append(f'<li><a href="/{slug}/{c["key"]}/"><span class="dot xs" style="--h:{c["hex"]}"></span> {E(m["name"])} {E(col_masc(c["name"]))} od {kc(low)}</a></li>')
+    return "".join(out)
+
+
+def color_text(ctx, m, col, rf, scope):
+    """Unique body copy of /<model>/<colour>/: numbers of THIS colour (storage, quality) compared with the model's other colours."""
+    cn = col_masc(col["name"])
+    low = min(o["pc"] for o in scope)
+    by_gb = defaultdict(list)
+    for o in scope:
+        by_gb[o["gb"]].append(o["pc"])
+    by_g = defaultdict(list)
+    for o in scope:
+        by_g[o["g"]].append(o["pc"])
+    gl = "".join(f'<li>{P.gb_label(g)} od {kc(min(v))}</li>' for g, v in sorted(by_gb.items()))
+    ql = "".join(f'<li>kvalita {GR[g]["short"]} od {kc(min(v))}</li>' for g, v in sorted(by_g.items(), key=lambda x: P.GRADE_ORDER[x[0]]))
+    t = [f'<p>{E(m["name"])} v barvě <strong>{E(col["name"])}</strong> teď najdete v {nab(len(scope))} od {kc(low)}. Cena je nejnižší, kterou dnes obchody nabízejí, '
+         f'včetně platných slevových kódů.</p><div class="two2"><div><h3>Podle paměti</h3><ul>{gl}</ul></div><div><h3>Podle kvality</h3><ul>{ql}</ul></div></div>']
+    others = []
+    for c in P.COLORS.get(m["slug"], []):
+        if c["key"] == col["key"]:
+            continue
+        ps = [o["pc"] for o in rf if o["col"] == c["key"]]
+        if ps:
+            others.append((min(ps), c))
+    if others:
+        others.sort(key=lambda x: x[0])
+        cheapest = others[0]
+        ref = min(o["pc"] for o in rf)
+        if low <= cheapest[0]:
+            t.append(f'<p>Ze všech barev je {E(m["name"])} {E(cn)} dnes nejlevnější. Další nejlevnější je {E(col_masc(cheapest[1]["name"]))} od {kc(cheapest[0])}.</p>')
+        else:
+            t.append(f'<p>Nejlevnější barvou {E(m["name"])} je dnes {E(col_masc(cheapest[1]["name"]))} od {kc(cheapest[0])}; {E(cn)} je o {kc(low - cheapest[0])} dražší. '
+                     'Rozdíl dělá hlavně nabídka a poptávka po barvě, technicky jsou telefony stejné.</p>')
+    t.append(f'<p>Barva se u repasu mění jen v rámci toho, co obchod skladem má, proto se ceny a dostupnost mění každou noc. Ke každé nabídce ukážeme obchod, paměť, kvalitu '
+             f'(<a href="/pruvodce/stavy/">co znamená A+, A, B a C</a>) a odkaz přímo do obchodu.</p>')
+    return "".join(t)
+
+
+def color_faq(ctx, m, col, rf, scope):
+    cn = col_masc(col["name"])
+    low = min(o["pc"] for o in scope)
+    by_g = defaultdict(list)
+    for o in scope:
+        by_g[o["g"]].append(o["pc"])
+    gtxt = ", ".join(f'kvalita {GR[g]["short"]} od {kc(min(v))}' for g, v in sorted(by_g.items(), key=lambda x: P.GRADE_ORDER[x[0]]))
+    gbs = sorted({o["gb"] for o in scope})
+    items = [(f'Kolik stojí {m["name"]} {cn} repasovaný?', f'Repasovaný nebo použitý {m["name"]} v barvě {col["name"]} stojí dnes od {kc(low)}. Podle kvality: {gtxt}. Ceny kontrolujeme každou noc.'),
+             (f'Jaké paměti má {m["name"]} {cn} skladem?', 'Teď: ' + ", ".join(P.gb_label(g) for g in gbs) + '. Dostupnost se mění, aktuální stav ukazuje konfigurátor nahoře.')]
+    if len({o["col"] for o in rf}) > 1:
+        items.append((f'Jaké další barvy má {m["name"]}?', 'Skladem teď: ' + ", ".join(sorted({col_obj(m["slug"], o["col"])["name"] for o in rf if col_obj(m["slug"], o["col"])})) + '.'))
+    return items
+
+
+def page_model(out, ctx, m, offers, gb=None, col=None):
     slug = m["slug"]
     path = f"/{slug}/" if gb is None else f"/{slug}/{gb}-gb/"
     rf = [o for o in offers if o["g"] != "novy"] or offers
     scope = [o for o in rf if gb is None or o["gb"] == gb]
+    cobj = None
+    if col:
+        cobj = col_obj(slug, col)
+        path = f"/{slug}/{col}/"
+        scope = [o for o in rf if o["col"] == col]
     low = min(o["pc"] for o in scope)
     n_shops = len({o["shop"] for o in scope})
     lab = f'{m["name"]} {P.gb_label(gb)}' if gb else m["name"]
@@ -1110,11 +1191,22 @@ def page_model(out, ctx, m, offers, gb=None):
     olow = min(scope, key=lambda o: (o["pc"], o["p"]))
     cfg["low"] = [olow["col"], olow["gb"], olow["g"], olow["pc"]]
     low_href = f'?barva={olow["col"]}&amp;pamet={olow["gb"]}&amp;kvalita={olow["g"]}'
+    cfg["cpaths"] = {c["key"]: f'/{slug}/{c["key"]}/' for c in P.COLORS.get(slug, []) if (slug, c["key"]) in ctx["col_pages"]}
+    if col:
+        dgb_c = Counter(o["gb"] for o in scope).most_common(1)[0][0]
+        here_c = [o for o in offers if o["col"] == col and o["gb"] == dgb_c]
+        gs_c = {o["g"] for o in here_c}
+        cfg["def"] = [col, dgb_c, "a" if "a" in gs_c else min(here_c, key=lambda o: o["pc"])["g"]]
     plab = re.sub(r"\s*\((\d{4})\)", r" \1", lab)     # "iPhone SE (2022)" -> "iPhone SE 2022" (how people search)
     title = short_title(f"{plab}: cena, bazar a repasovaný od {kc_plain(low)}" if not only_new
                         else f"{lab} nejlevněji od {kc_plain(low)} – srovnání obchodů")
     desc = (f"{'Repasovaný, použitý i bazarový' if not only_new else 'Nový'} {lab}: {nab(len(scope))} od {kc(low)}. "
             "Vyberte barvu, paměť a kvalitu, ukážeme nejlevnější obchod a slevové kódy.").replace(" ", " ")
+    if col:
+        cm = col_masc(cobj["name"])
+        title = short_title(f"{plab} {cm}: repasovaný od {kc_plain(low)}")
+        desc = (f"{lab} v barvě {cobj['name']}: {nab(len(scope))} od {kc(low)}. Repasované, zánovní i bazarové kusy podle paměti a kvality, "
+                "nejlevnější obchod a slevové kódy.").replace(" ", " ")
     ph600 = cfg["cols"][next(i for i, c in enumerate(cfg["cols"]) if c[0] == cfg["def"][0])][3]
     preload = f'<link rel="preload" as="image" href="{ph600}" fetchpriority="high">' if ph600 else ""
     hist = ctx["hist"].get(slug if gb is None else f"{slug}|{gb}", [])
@@ -1124,26 +1216,32 @@ def page_model(out, ctx, m, offers, gb=None):
     gbl = "".join(f'<li><a href="/{slug}/{g}-gb/">{E(m["name"])} {P.gb_label(g)}</a></li>' for g in sorted({o["gb"] for o in rf})
                   if (slug, g) in ctx["sub_pages"] and g != gb)
     cats = "".join(f'<li><a href="{u}">{E(n)}</a></li>' for u, n in model_cats(ctx, m, offers))
-    items = model_faq(ctx, m, offers)
+    items = model_faq(ctx, m, offers) if not col else color_faq(ctx, m, cobj, rf, scope)
     h1 = f"Repasovaný a použitý {E(lab)}" if not only_new else E(lab)
+    if col:
+        h1 = f"Repasovaný {E(lab)} {E(col_masc(cobj['name']))}"
+    cchips = color_chips(ctx, m, skip=col)
     body = f"""<div class="wrap">
 <header class="mhead"><p class="eyebrow">Ceny z {date_cz(TODAY)} · {nab(len(scope))}</p>
 <h1>{h1}</h1><p class="lead">{'Repasované, zánovní, bazarové i nové kusy' if not only_new else 'Nové kusy'} od <a href="{low_href}" data-low><strong>{kc(low)}</strong> (stav {GR[olow["g"]]["short"]})</a>. Vyberte barvu, paměť a kvalitu, ukážeme nejlevnější obchod.{(f' Všechny paměti najdete na stránce <a href="/{slug}/">repasovaný {E(m["name"])}</a>.') if gb else ""}</p></header>
 {configurator_html(ctx, m, cfg)}
-<section class="sec"><h2>Ceník podle paměti a kvality</h2><p class="muted">Nejnižší cena v každé kombinaci (všechny barvy, včetně platných slevových kódů). Sloupec „Nový“ je nejlevnější nový kus.</p>{price_table(ctx, m, offers)}</section>
-<section class="sec two"><div class="prose"><h2>Vyplatí se {E(m["name"])} z druhé ruky?</h2>{model_text(ctx, m, offers)}{storage_text(gb) if gb else ""}{chart_html(hist)}<p class="muted">Jak se ceny mění u dalších modelů, ukazuje <a href="/ceny-iphonu/">vývoj cen repasovaných iPhonů</a> (graf, CSV a metodika).</p></div>
+<section class="sec"><h2>Ceník podle paměti a kvality</h2><p class="muted">Nejnižší cena v každé kombinaci ({"jen tato barva" if col else "všechny barvy"}, včetně platných slevových kódů). Sloupec „Nový“ je nejlevnější nový kus.</p>{price_table(ctx, m, offers if not col else [o for o in offers if o["col"] == col])}</section>
+<section class="sec two"><div class="prose"><h2>Vyplatí se {E(m["name"])} z druhé ruky?</h2>{model_text(ctx, m, offers) if not col else color_text(ctx, m, cobj, rf, scope)}{storage_text(gb) if gb else ""}{chart_html(hist) if not col else ""}<p class="muted">Jak se ceny mění u dalších modelů, ukazuje <a href="/ceny-iphonu/">vývoj cen repasovaných iPhonů</a> (graf, CSV a metodika).</p></div>
 <aside><div class="card"><h2>Technický list</h2>{specs_html(m)}</div>{tariff_box(m)}</aside></section>
 <section class="sec"><h2>Časté otázky</h2>{faq_html(items)}<p class="muted">Prodáváte starý iPhone? <a href="/vykup-iphonu/">Výkupní kalkulačka ukáže, kolik za něj dostanete</a>.</p></section>
+{f'<section class="sec"><h2>{E(m["name"])} podle barvy</h2><ul class="chips">{cchips}</ul></section>' if cchips else ''}
 {f'<section class="sec"><h2>{E(m["name"])} podle paměti</h2><ul class="chips">{gbl}</ul></section>' if gbl else ''}
 {f'<section class="sec"><h2>Kategorie</h2><ul class="chips">{cats}</ul></section>' if cats else ''}
 {f'<section class="sec"><h2>Podobné modely</h2><ul class="chips">{rel}</ul></section>' if rel else ''}
 {model_reading(ctx, m)}
 </div>
 <div class="buybar" data-buybar hidden><div class="wrap buybar-in"><span class="bb-t" data-bb-t></span><a class="btn" data-bb-a data-sp="bar" href="/{slug}/" rel="sponsored nofollow noopener" target="_blank">Koupit</a></div></div>"""
-    crumbs = [("/", "Repasované iPhony"), (f"/{slug}/", m["name"])] + ([(path, P.gb_label(gb))] if gb else [])
+    crumbs = [("/", "Repasované iPhony"), (f"/{slug}/", m["name"])] + ([(path, P.gb_label(gb))] if gb else []) + ([(path, col_masc(cobj["name"]))] if col else [])
     abs_img = SITE + ph600 if ph600 else ""
     ld = [product_ld(f"{lab}" + ("" if only_new else " (repasovaný)"), path, scope, abs_img, desc), faq_ld(items)]
     idx = len(scope) >= (2 if gb is None else 3)
+    if col:
+        ld[0] = product_ld(f"{lab} {col_masc(cobj['name'])}" + ("" if only_new else " (repasovaný)"), path, scope, abs_img, desc)
     out.page(path, layout(ctx, path=path, title=title, desc=desc, body=body, crumbs=crumbs, ld=ld, og_img=abs_img, cfg=cfg, preload=preload, index=idx), index=idx)
     if abs_img:
         out.images[path] = [(SITE + c[3], f"{m['name']} v barvě {c[1]}") for c in cfg["cols"] if c[3]]
@@ -2670,6 +2768,42 @@ OPERATOR = {"name": "Ha Duy Huy", "address": "Bartáková 36, 140 00 Praha", "ic
             "email": "info@repasovanyiphone.cz"}   # public business-register data (ARES), same operator as the other portfolio sites
 
 
+def page_redakce(out, ctx):
+    o = OPERATOR
+    body = f"""<div class="wrap"><article class="prose art"><h1>Redakce Repasovanyiphone.cz</h1>
+<p>Repasovanyiphone.cz provozuje {E(o["name"])}, IČO {o["ico"]}, {E(o["address"])}. Obsah připravuje redakce webu: ceny a nabídky doplňuje automat každou noc,
+texty průvodců a popisy stránek píše a kontroluje redakce.</p>
+<h2>Co web dělá</h2><p>Srovnává repasované, zánovní, bazarové i nové iPhony z českých e-shopů a ukazuje nejlevnější nabídku pro vybraný model, paměť, barvu a kvalitu.
+Jak data zpracováváme a převádíme do jedné stupnice kvality, popisuje <a href="/metodika/">metodika</a>.</p>
+<h2>Nezávislost a výdělek</h2><p>Když přes odkaz nakoupíte, obchod nám může zaplatit provizi. Cenu pro vás to nemění a pořadí nabídek podle provize neřadíme: řadíme podle ceny po slevovém kódu.
+Podrobnosti jsou na stránce <a href="/o-webu/">O webu</a>. Obchody si za umístění ani lepší hodnocení neplatí.</p>
+<h2>Jak opravujeme chyby</h2><p>Ceny a dostupnost se během dne mění a platí vždy údaj v obchodě. Pokud najdete špatně určený model, paměť, barvu nebo kvalitu, napište na
+<a href="mailto:{o["email"]}">{o["email"]}</a> s odkazem na stránku a na nabídku. Chybu opravíme v nejbližším nočním přepočtu a nabídku s nejasným stavem z porovnání vyřadíme.</p>
+<h2>Kontakt</h2><p><a href="mailto:{o["email"]}">{o["email"]}</a></p></article></div>"""
+    out.page("/redakce/", layout(ctx, path="/redakce/", title="Redakce a provozovatel – kdo za srovnávačem stojí", desc="Kdo provozuje Repasovanyiphone.cz, jak vyděláváme, jak zajišťujeme nezávislost srovnání a jak opravujeme chyby v nabídkách.",
+                                 body=body, crumbs=[("/", "Repasované iPhony"), ("/redakce/", "Redakce")]))
+
+
+def page_metodika(out, ctx):
+    rf = len(ctx["refurb"])
+    body = f"""<div class="wrap"><article class="prose art"><h1>Metodika: jak zpracováváme data o cenách a stavu iPhonů</h1>
+<p class="lead">Dnes (k {date_cz(TODAY)}) srovnáváme {nab(len(ctx["offers"]))}, z toho {nab(rf)} repasovaných, zánovních nebo bazarových. Čísla se mění každou noc.</p>
+<h2>1. Odkud data jsou</h2><p>Každou noc stáhneme produktové exporty obchodů (XML a JSON feedy z affiliate sítí a od obchodů). Stránky obchodů ručně neprocházíme ani nic nevymýšlíme: co není v exportu, to na webu není.</p>
+<h2>2. Jak poznáme model, paměť a barvu</h2><p>Z názvu a parametrů nabídky rozpoznáme model, kapacitu paměti a oficiální barvu podle seznamu barev Apple pro daný model. Nabídku, u které si nejsme jistí modelem nebo barvou, do srovnání nebereme.</p>
+<h2>3. Jedna stupnice kvality</h2><p>Obchody používají vlastní označení stavu. Převádíme je na Nový, A+ (jako nový), A (výborný), B (velmi dobrý) a C (dobrý, drobné stopy používání). Převodník najdete v průvodci
+<a href="/pruvodce/stavy/">Kvalita repasovaného iPhonu A, B, C</a>. Nabídky, jejichž stav neumíme spolehlivě zařadit, nezobrazujeme. Baterii uvádíme jen tam, kde ji obchod sám uvádí.</p>
+<h2>4. Jak vznikne cena</h2><p>Cena je cena v obchodě. Pokud existuje slevový kód, který jde jednoznačně uplatnit (pevná sleva, splněný minimální nákup), započítáme ho a ukážeme obě ceny. Kódy s podmínkami,
+které neumíme ověřit, jen zobrazíme. Rozhoduje vždy obchod, kód zadáte v košíku.</p>
+<h2>5. Srovnání s novým kusem</h2><p>„O X Kč levněji než nový“ počítáme proti nejlevnějšímu novému kusu se stejnou pamětí, který dnes obchody nabízejí. Referenční cenu odmítneme, pokud je nižší než medián repasovaných
+kusů nebo víc než dvojnásobek (typicky chyba v exportu).</p>
+<h2>6. Jak data kontrolujeme</h2><p>Při každém sestavení webu automaticky kontrolujeme, že stránky mají správné údaje, odkazy fungují a ceny dávají smysl. Telefony fyzicky netestujeme; záruku, stav a baterii garantuje obchod,
+u kterého nakoupíte.</p>
+<h2>7. Jak často se aktualizuje</h2><p>Nabídky a ceny každou noc, texty průvodců podle potřeby. Datum poslední aktualizace je u každé stránky dole.</p>
+<p>Provozovatel a zásady: <a href="/redakce/">Redakce</a>. Chybu v datech nahlaste na <a href="mailto:{OPERATOR["email"]}">{OPERATOR["email"]}</a>.</p></article></div>"""
+    out.page("/metodika/", layout(ctx, path="/metodika/", title="Metodika: jak zpracováváme ceny a stav repasovaných iPhonů", desc="Odkud jsou data, jak poznáváme model, paměť a barvu, jak převádíme stav do stupnice A+, A, B, C a jak počítáme cenu se slevovým kódem.",
+                                  body=body, crumbs=[("/", "Repasované iPhony"), ("/metodika/", "Metodika")]))
+
+
 def page_privacy(out, ctx):
     o = OPERATOR
     body = f"""<div class="wrap"><article class="prose art"><h1>Ochrana osobních údajů a cookies</h1>
@@ -2995,6 +3129,7 @@ def main():
     by_model = defaultdict(list)
     for o in offers:
         by_model[o["model"]].append(o)
+    col_pages = {(m, c) for m, of in by_model.items() for c, n in Counter(o["col"] for o in of if o["g"] != "novy").items() if n >= COLOR_SUB_MIN and col_obj(m, c)}
     sub_pages = {(m, gb) for m, of in by_model.items() for gb, n in Counter(o["gb"] for o in of if o["g"] != "novy").items() if n >= 3}
     deals, seen_m = [], set()
     for o in sorted((o for o in refurb if o["g"] in ("aplus", "a", "b") and new_min.get((o["model"], o["gb"]), 0) > o["pc"] and ios_ok(MODEL[o["model"]])),
@@ -3027,7 +3162,7 @@ def main():
                 have.add((m, c))
     col_rank = {m: [c for c, _ in Counter(o["col"] for o in of).most_common()] for m, of in by_model.items()}
     shop_count = Counter(o["shop"] for o in offers)
-    ctx = {"offers": offers, "refurb": refurb, "new_min": new_min, "by_model": by_model, "sub_pages": sub_pages, "shop_count": shop_count,
+    ctx = {"offers": offers, "refurb": refurb, "new_min": new_min, "by_model": by_model, "sub_pages": sub_pages, "col_pages": col_pages, "shop_count": shop_count,
            "shop_ids": [s["id"] for s in SHOPS if shop_count.get(s["id"])], "guides": load_guides(), "hist": history(refurb), "snaps": snapshot(offers),
            "photos": have, "col_rank": col_rank, "deals": deals, "cats": CATS, "coupons": coupons}
     ctx["zan"] = [o for o in offers if zan_typ(o)]
@@ -3049,6 +3184,9 @@ def main():
         for gb in sorted({o["gb"] for o in of}):
             if (m["slug"], gb) in sub_pages:
                 page_model(out, ctx, m, of, gb)
+        for c in P.COLORS.get(m["slug"], []):
+            if (m["slug"], c["key"]) in col_pages:
+                page_model(out, ctx, m, of, col=c["key"])
     page_cats(out, ctx)
     if ctx["zan"]:
         page_zanovni(out, ctx)
@@ -3060,6 +3198,8 @@ def main():
     page_shops(out, ctx)
     page_guides(out, ctx)
     page_about(out, ctx)
+    page_redakce(out, ctx)
+    page_metodika(out, ctx)
     page_prices(out, ctx)
     page_loan(out, ctx)
     page_vykup_shops(out, ctx)

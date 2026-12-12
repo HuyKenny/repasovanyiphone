@@ -53,7 +53,13 @@ MONTHS = {"cs": "ledna února března dubna května června července srpna zá�
 # in the key; the items are translated one by one (colour names from the dictionary, shop names stay)
 _COL = json.loads((APP / "data/colors.json").read_text())
 _SHOPS = [s["name"] for s in json.loads((APP / "data/shops.json").read_text())["shops"]]
-ITEMS = sorted({c["name"] for v in _COL["sets"].values() for c in (v.values() if isinstance(v, dict) else v)} | set(_SHOPS) | {"(product)red"},
+def col_masc(name):
+    """Colour names are feminine adjectives ("růžová"); the colour landing pages use the masculine form people search ("iphone 15 růžový")."""
+    return name[:-1] + "ý" if name.endswith("á") else name
+
+
+_CN = {c["name"] for v in _COL["sets"].values() for c in (v.values() if isinstance(v, dict) else v)}
+ITEMS = sorted(_CN | {col_masc(n) for n in _CN} | set(_SHOPS) | {"(product)red"},
                key=len, reverse=True)
 _IT = "|".join(re.escape(x[0].upper() + x[1:]) + "|" + re.escape(x[0].lower() + x[1:]) for x in ITEMS)
 _GB = r"\{\d+\} [GT]B"

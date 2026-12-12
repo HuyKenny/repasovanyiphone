@@ -343,10 +343,25 @@ var rpI = (function () {
       if (window.rpTag) window.rpTag(bb);
     }
     if (!S.touched && !location.search) return;          /* clean URL until the visitor chooses something */
-    var u = new URLSearchParams(location.search);
-    u.set("barva", col[0]); u.set("pamet", C.gbs[S.gi]); u.set("kvalita", S.g);
-    history.replaceState(null, "", location.pathname + "?" + u.toString());
+    var u = new URLSearchParams(location.search), cpath = C.cpaths && C.cpaths[col[0]], path = location.pathname;
+    u.set("pamet", C.gbs[S.gi]); u.set("kvalita", S.g);
+    if (cpath) u.delete("barva"); else u.set("barva", col[0]);
+    if (cpath) path = cpath;                                 /* colour with its own indexed page: the URL follows the colour */
+    else if (C.cpaths && Object.keys(C.cpaths).some(function (k) { return C.cpaths[k] === path; })) path = "/" + C.m + "/";
+    var url = path + "?" + u.toString();
+    if (path !== location.pathname) history.pushState({ c: col[0] }, "", url); else history.replaceState(null, "", url);
   }
+
+  window.addEventListener("popstate", function () {
+    var k = null, cps = C.cpaths || {};
+    Object.keys(cps).forEach(function (x) { if (cps[x] === location.pathname) k = x; });
+    var q2 = new URLSearchParams(location.search), b = q2.get("barva");
+    var ci = colIdx(k || b || C.def[0]);
+    if (ci >= 0) S.c = ci;
+    if (q2.get("pamet") && C.gbs.indexOf(+q2.get("pamet")) >= 0) S.gi = C.gbs.indexOf(+q2.get("pamet"));
+    if (q2.get("kvalita") && ORDER.indexOf(q2.get("kvalita")) >= 0) S.g = q2.get("kvalita");
+    settle("col"); render();
+  });
 
   document.addEventListener("click", function (e) {
     var l = e.target.closest("a[data-low]");
