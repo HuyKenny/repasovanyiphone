@@ -3058,6 +3058,65 @@ def navod_img(shop, n, alt):
             f'width="{w // 2}" height="{h // 2}" loading="lazy" decoding="async"></figure>')
 
 
+def landing_have(lang, key):
+    return (APP / f"content/landing/{lang}/{key}.json").exists()
+
+
+def landing_links(lang):
+    if not (landing_have(lang, "kupit") and landing_have(lang, "ceny")):
+        return ""
+    k, c = (json.loads((APP / f"content/landing/{lang}/{x}.json").read_text()) for x in ("kupit", "ceny"))
+    return f'<ul class="chips"><li><a href="{k["slug"]}">{E(k["h1"])}</a></li><li><a href="{c["slug"]}">{E(c["h1"])}</a></li></ul>'
+
+
+def page_landing(out, ctx):
+    """Landing pages written in Ukrainian/Russian (content/landing/<lang>/{kupit,ceny}.json): how to buy a refurbished iPhone in Czechia + live
+    prices by model. Not translations of a Czech page: they answer what a Ukrainian/Russian-speaking buyer in Czechia searches for."""
+    langs = [lg for lg in i18n.ACTIVE if landing_have(lg, "kupit") and landing_have(lg, "ceny")]
+    if not langs:
+        return
+    data = {lg: {k: json.loads((APP / f"content/landing/{lg}/{k}.json").read_text()) for k in ("kupit", "ceny")} for lg in langs}
+    date = TODAY.strftime("%d.%m.%Y")
+    rows = []
+    for m in MODELS:
+        of = ctx["by_model"].get(m["slug"])
+        if not of:
+            continue
+        rf = [o for o in of if o["g"] != "novy"]
+        if not rf:
+            continue
+        nw = [o["pc"] for o in of if o["g"] == "novy"]
+        rows.append((m, min(o["pc"] for o in rf), min(nw) if nw else None, len(rf)))
+    top = sorted(rows, key=lambda r: -r[3])[:8]
+    top.sort(key=lambda r: -r[0]["year"])
+    for key in ("kupit", "ceny"):
+        alts = {lg: data[lg][key]["slug"] for lg in langs}
+        for lg in langs:
+            d = data[lg][key]
+            pfx = "/" + i18n.LANGS[lg]
+            fmt = dict(pfx=pfx, navod=NAVOD_BASE[lg], kupit=data[lg]["kupit"]["slug"], offers=f'{len(ctx["offers"]):,}'.replace(",", "\u00a0"), date=date)
+            tr = d["th"]
+            sel = top if key == "kupit" else rows
+
+            def line(r):
+                m, lo, nw, n = r
+                return (f'<tr><th scope="row"><a href="{pfx}/{m["slug"]}/">{E(m["name"])}</a></th><td class="num">{kc(lo)}</td>'
+                        f'<td class="num">{kc(nw) if nw else E(d["note_new"])}</td><td class="num">{n}</td></tr>')
+            table = (f'<div class="tscroll"><table class="ptable"><thead><tr>' + "".join(f"<th>{E(x)}</th>" for x in tr) + "</tr></thead><tbody>"
+                     + "".join(line(r) for r in sel) + "</tbody></table></div>")
+            plead = f'<p class="muted">{E(d["prices_lead"].format(**fmt))}</p>' if d["prices_lead"] else ""
+            more = (f'<p><a href="{data[lg]["ceny"]["slug"]}">{E(d["all_models"])} →</a></p>' if key == "kupit" and d.get("all_models") else "")
+            prices = f'<section class="sec"><h2>{E(d["h_prices"])}</h2>{plead}{table}{more}</section>'
+            def sec_html(x):
+                return f'<section class="sec"><h2>{E(x["h"])}</h2>{x["html"].format(**fmt)}</section>'
+            first, rest = d["sections"][0], d["sections"][1:]
+            body_main = (sec_html(first) + prices + "".join(sec_html(x) for x in rest)) if key == "kupit" else prices + "".join(sec_html(x) for x in d["sections"])
+            body = (f'<div class="wrap"><!--native--><article class="navod"><header class="mhead"><p class="eyebrow">{E(d["eyebrow"])}</p><h1>{E(d["h1"])}</h1>'
+                    f'<p class="lead">{E(d["lead"].format(**fmt))}</p></header>{body_main}</article><!--/native--></div>')
+            html = layout(ctx, path=d["slug"][3:], title=d["title"], desc=d["desc"], body=body, native=alts)
+            out.page_native(lg, d["slug"], html, True, alts)
+
+
 def page_navody(out, ctx):
     """/ua/yak-kupyty/ and /ru/kak-kupit/: hub + one guide per shop, content/navody/<lang>/*.json (written in the language)."""
     for lang in i18n.ACTIVE:
@@ -3072,7 +3131,7 @@ def page_navody(out, ctx):
         gl = "".join(f"<tr><td lang=\"cs\">{E(a)}</td><td>{E(b)}</td><td>{E(c)}</td></tr>" for a, b, c in hub["glossary"])
         tips = "".join(f"<li>{t}</li>" for t in hub["tips"])
         body = (f'<div class="wrap"><!--native--><article class="navod"><header class="mhead"><p class="eyebrow">{E(hub["eyebrow"])}</p><h1>{E(hub["h1"])}</h1>'
-                f'<p class="lead">{hub["lead"]}</p></header><section class="sec"><h2>{E(hub["h_shops"])}</h2><ul class="ncards">{cards}</ul></section>'
+                f'<p class="lead">{hub["lead"]}</p></header><section class="sec"><h2>{E(hub["h_shops"])}</h2><ul class="ncards">{cards}</ul>{landing_links(lang)}</section>'
                 f'<section class="sec"><h2 id="slovnyk">{E(hub["h_glossary"])}</h2><p>{hub["glossary_lead"]}</p><div class="tbl"><table class="ngloss"><thead><tr>'
                 + "".join(f"<th>{E(x)}</th>" for x in hub["glossary_head"]) + f'</tr></thead><tbody>{gl}</tbody></table></div></section>'
                 f'<section class="sec"><h2>{E(hub["h_tips"])}</h2><ul class="ntips">{tips}</ul></section></article><!--/native--></div>')
@@ -3206,6 +3265,7 @@ def main():
     page_partners(out, ctx)
     page_privacy(out, ctx)
     page_navody(out, ctx)
+    page_landing(out, ctx)
     page_404(out, ctx)
     golinks.write_go(out, go_tpl, SHOP)
     out.write("go/vodafone/index.html", golinks.go_page("vodafone", {"p": "", "s": "", "m": "r", "h": "", "d": ["ehub.cz"], "sd": [], "n": "ehub"}, "Vodafone",
