@@ -1128,7 +1128,7 @@ def page_model(out, ctx, m, offers, gb=None):
     h1 = f"Repasovaný a použitý {E(lab)}" if not only_new else E(lab)
     body = f"""<div class="wrap">
 <header class="mhead"><p class="eyebrow">Ceny z {date_cz(TODAY)} · {nab(len(scope))}</p>
-<h1>{h1}</h1><p class="lead">{'Repasované, zánovní, bazarové i nové kusy' if not only_new else 'Nové kusy'} od <a href="{low_href}" data-low><strong>{kc(low)}</strong> (stav {GR[olow["g"]]["short"]})</a>. Vyberte barvu, paměť a kvalitu, ukážeme nejlevnější obchod.</p></header>
+<h1>{h1}</h1><p class="lead">{'Repasované, zánovní, bazarové i nové kusy' if not only_new else 'Nové kusy'} od <a href="{low_href}" data-low><strong>{kc(low)}</strong> (stav {GR[olow["g"]]["short"]})</a>. Vyberte barvu, paměť a kvalitu, ukážeme nejlevnější obchod.{(f' Všechny paměti najdete na stránce <a href="/{slug}/">repasovaný {E(m["name"])}</a>.') if gb else ""}</p></header>
 {configurator_html(ctx, m, cfg)}
 <section class="sec"><h2>Ceník podle paměti a kvality</h2><p class="muted">Nejnižší cena v každé kombinaci (všechny barvy, včetně platných slevových kódů). Sloupec „Nový“ je nejlevnější nový kus.</p>{price_table(ctx, m, offers)}</section>
 <section class="sec two"><div class="prose"><h2>Vyplatí se {E(m["name"])} z druhé ruky?</h2>{model_text(ctx, m, offers)}{storage_text(gb) if gb else ""}{chart_html(hist)}<p class="muted">Jak se ceny mění u dalších modelů, ukazuje <a href="/ceny-iphonu/">vývoj cen repasovaných iPhonů</a> (graf, CSV a metodika).</p></div>
@@ -1371,13 +1371,13 @@ CATS = [
      "title": "Malý iPhone – mini a SE z druhé ruky od {low}",
      "lead": "iPhony s displejem do 6,1″, které se vejdou do jedné ruky a pořád dostávají aktuální iOS."},
     {"path": "/iphone-do-5000-kc/", "short": "iPhone do 5 000 Kč", "h1": "iPhone do 5 000 Kč",
-     "title": "iPhone do 5 000 Kč – repasované a bazarové kusy dnes",
+     "title": "iPhone do 5 000 Kč: které repasy a bazar koupit (ceny dnes)",
      "lead": "Co dnes koupíte do 5 000 Kč, od nejnovějšího modelu. U levných kusů hlídejte podporu iOS a baterii."},
     {"path": "/iphone-do-10000-kc/", "short": "iPhone do 10 000 Kč", "h1": "iPhone do 10 000 Kč",
-     "title": "iPhone do 10 000 Kč – nejnovější modely, které se vejdou",
+     "title": "iPhone do 10 000 Kč: nejnovější repasy a bazar (ceny dnes)",
      "lead": "Nejnovější iPhony, které dnes seženete do 10 000 Kč."},
     {"path": "/iphone-do-15000-kc/", "short": "iPhone do 15 000 Kč", "h1": "iPhone do 15 000 Kč",
-     "title": "iPhone do 15 000 Kč – nejnovější modely, které se vejdou",
+     "title": "iPhone do 15 000 Kč: nejnovější repasy a bazar (ceny dnes)",
      "lead": "Nejnovější iPhony, které dnes seženete do 15 000 Kč, včetně modelů s USB-C a Apple Intelligence."},
     {"path": "/iphone-pro-deti/", "short": "iPhone pro děti", "h1": "iPhone pro děti: levný a s podporou iOS",
      "title": "iPhone pro děti – levné repasované modely s aktuálním iOS",
@@ -2394,7 +2394,8 @@ def pick_box(ctx, slug=""):
     chips = "".join(f'<li><a href="/{m["slug"]}/">{E(m["name"])} <span>od {kc(low_of(ctx, m["slug"]))}</span></a></li>' for m in pick_models(ctx))
     ctxt = GUIDE_PICK.get(slug, 'Ceny obchodů každou noc, včetně slevových kódů.')
     return (f'<aside class="pickbox"><p class="pk-h">Hledáte iPhone?</p><p class="pk-t">{E(ctxt)}</p><ul class="pk-chips">{chips}</ul>'
-            '<p class="pk-more"><a href="/levny-iphone/">Nejlevnější iPhony</a> · <a href="/#rozpocet">Podle rozpočtu</a> · <a href="/iphone-bazar/">Bazar se zárukou</a> · <a href="/#modely">Všechny modely</a></p></aside>')
+            '<p class="pk-more"><a href="/">Repasované iPhony: srovnání cen</a> · <a href="/levny-iphone/">Levný iPhone</a> · <a href="/iphone-bazar/">iPhone bazar se zárukou</a> · '
+            '<a href="/iphone-do-5000-kc/">iPhone do 5 000 Kč</a> · <a href="/iphone-do-10000-kc/">do 10 000 Kč</a> · <a href="/zanovni-iphone/">Zánovní iPhone</a></p></aside>')
 
 
 def page_guides(out, ctx):
@@ -2418,8 +2419,8 @@ def page_guides(out, ctx):
         html_, toc = guide_html(ctx, g)
         hs = [mo.start() for mo in re.finditer(r"<h2[ >]", html_)]
         if len(hs) >= 3:      # a short line after the second section, the full box before the FAQ
-            html_ = (html_[:hs[2]] + '<p class="pickline">Hledáte konkrétní iPhone? <a href="/#modely">Vyberte model</a> nebo se podívejte na '
-                     '<a href="/levny-iphone/">nejlevnější iPhony dnes</a>.</p>' + html_[hs[2]:])
+            html_ = (html_[:hs[2]] + '<p class="pickline">Hledáte konkrétní telefon? <a href="/#modely">Porovnejte ceny repasovaných iPhonů</a> v obchodech nebo se podívejte na '
+                     '<a href="/levny-iphone/">levný iPhone</a> a <a href="/iphone-bazar/">iPhone z bazaru se zárukou</a>.</p>' + html_[hs[2]:])
         toc_html = ('<nav class="toc" aria-label="Obsah článku"><b>Obsah</b><ol>' + "".join(f'<li><a href="#{a}">{E(t)}</a></li>' for a, t in toc) + "</ol></nav>") if len(toc) >= 3 else ""
         faq = [tuple(x) for x in g.get("faq", [])]
         if g["slug"] == "prodej-stareho-iphonu":
