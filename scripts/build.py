@@ -1198,15 +1198,15 @@ def page_model(out, ctx, m, offers, gb=None, col=None):
         gs_c = {o["g"] for o in here_c}
         cfg["def"] = [col, dgb_c, "a" if "a" in gs_c else min(here_c, key=lambda o: o["pc"])["g"]]
     plab = re.sub(r"\s*\((\d{4})\)", r" \1", lab)     # "iPhone SE (2022)" -> "iPhone SE 2022" (how people search)
-    title = short_title(f"{plab}: cena, bazar a repasovaný od {kc_plain(low)}" if not only_new
+    title = short_title(f"Repasovaný {plab} od {kc_plain(low)} – cena a bazar" if not only_new
                         else f"{lab} nejlevněji od {kc_plain(low)} – srovnání obchodů")
     desc = (f"{'Repasovaný, použitý i bazarový' if not only_new else 'Nový'} {lab}: {nab(len(scope))} od {kc(low)}. "
             "Vyberte barvu, paměť a kvalitu, ukážeme nejlevnější obchod a slevové kódy.").replace(" ", " ")
     if col:
         cm = col_masc(cobj["name"])
-        title = short_title(f"{plab} {cm}: repasovaný od {kc_plain(low)}")
-        desc = (f"{lab} v barvě {cobj['name']}: {nab(len(scope))} od {kc(low)}. Repasované, zánovní i bazarové kusy podle paměti a kvality, "
-                "nejlevnější obchod a slevové kódy.").replace(" ", " ")
+        title = short_title(f"Repasovaný {plab} {cm} od {kc_plain(low)}")
+        desc = (f"Repasovaný {lab} v barvě {cobj['name']}: {nab(len(scope))} od {kc(low)}. Ceny podle paměti a "
+                "kvality, nejlevnější obchod a slevové kódy.").replace(" ", " ")
     ph600 = cfg["cols"][next(i for i, c in enumerate(cfg["cols"]) if c[0] == cfg["def"][0])][3]
     preload = f'<link rel="preload" as="image" href="{ph600}" fetchpriority="high">' if ph600 else ""
     hist = ctx["hist"].get(slug if gb is None else f"{slug}|{gb}", [])
@@ -1340,6 +1340,56 @@ def budget_html(ctx, limit, path, h="h3", more=True):
             + (f'<a class="bt-more" href="{path}">Všechny iPhony do {kc(limit)}</a>' if more else "") + '</div>')
 
 
+def home_numbers(ctx):
+    """'Repasované iPhony v číslech': medians computed from tonight's offers (shop list prices, no codes), same method as the price study."""
+    import statistics as st
+    rf = ctx["refurb"]
+    by = defaultdict(list)
+    for o in rf:
+        by[(o["model"], o["gb"])].append(o["p"])
+    age = defaultdict(list)
+    for (m, gb), v in by.items():
+        nw = ctx["new_min"].get((m, gb))
+        if nw and len(v) >= 3 and m in MODEL:
+            age[max(TODAY.year - MODEL[m]["year"], 0)].append(1 - st.median(v) / nw)
+    buckets = []
+    for lab, lo, hi in (("jeden až dva roky staré", 0, 2), ("tři až čtyři roky staré", 3, 4), ("pět a víc let staré", 5, 99)):
+        vals = [x for a, xs in age.items() if lo <= a <= hi for x in xs]
+        if len(vals) >= 3:
+            buckets.append((lab, round(st.median(vals) * 100)))
+    cheap = defaultdict(dict)
+    for o in rf:
+        k = (o["model"], o["gb"])
+        cheap[k][o["g"]] = min(o["p"], cheap[k].get(o["g"], 10 ** 9))
+    def gap(g):
+        xs = [1 - d[g] / d["a"] for d in cheap.values() if "a" in d and g in d]
+        return round(st.median(xs) * 100) if len(xs) >= 20 else None
+    gb_, gc_ = gap("b"), gap("c")
+    if len(buckets) < 2:
+        return ""
+    li = "".join(f"<li>{E(lab)} modely: repas je typicky o <strong>{v} %</strong> levnější než nový kus se stejnou pamětí</li>" for lab, v in buckets)
+    q = ""
+    if gb_ and gc_:
+        q = (f'<p>Kvalita B je typicky o {gb_} % a kvalita C o {gc_} % levnější než A. Funkčně jsou telefony stejné, liší se vzhledem. '
+             '<a href="/pruvodce/stavy/">Co znamená A, B a C</a></p>')
+    return (f'<section class="sec wrap prose catseo"><h2>Repasované iPhony v číslech</h2>'
+            f'<p>Dnes srovnáváme {nab(len(rf))} repasovaných, zánovních a bazarových iPhonů z {len({o["model"] for o in rf})} modelů. '
+            f'Nejlevnější repasovaný iPhone stojí {kc(min(o["pc"] for o in rf))}. Čím starší model, tím větší úspora proti novému kusu:</p><ul>{li}</ul>{q}'
+            '<p class="muted">Medián z dnešních cen obchodů bez slevových kódů, počítáno jen u kombinací modelu a paměti s alespoň třemi nabídkami. '
+            '<a href="/ceny-iphonu/">Vývoj cen repasovaných iPhonů</a> · <a href="/metodika/">Jak data zpracováváme</a></p></section>')
+
+
+def home_price_answer(ctx, low):
+    bits = []
+    for slug, lab in (("iphone-13", "iPhone 13"), ("iphone-15", "iPhone 15")):
+        ps = [o["pc"] for o in ctx["refurb"] if o["model"] == slug]
+        if ps:
+            bits.append(f"{lab} od {kc(min(ps))}")
+    return (f"Repasovaný iPhone stojí dnes od {kc(low)}. Cenu určuje hlavně model, paměť a kvalita"
+            + (f" (například {', '.join(bits)})" if bits else "") + ". Ceny kontrolujeme každou noc a počítáme s platnými slevovými kódy. "
+            '<a href="/ceny-iphonu/">Vývoj cen podle modelů</a>')
+
+
 def page_home(out, ctx):
     rf = ctx["refurb"]
     low = min(o["pc"] for o in rf)
@@ -1348,7 +1398,7 @@ def page_home(out, ctx):
     for fk, fname in FAMILIES:
         ms = [m for m in MODELS if m["family"] == fk and ctx["by_model"].get(m["slug"])]
         if ms:
-            fams.append(f'<div class="fam"><h3>{E(fname)}</h3><ul class="mgrid">{"".join(model_card(ctx, m) for m in ms)}</ul></div>')
+            fams.append(f'<div class="fam"><h3>Repasovaný {E(fname)}</h3><ul class="mgrid">{"".join(model_card(ctx, m) for m in ms)}</ul></div>')
     deals = ctx["deals"][:6]
     dl = "".join(deal_card(ctx, o) for o in deals)
     pop = [m for m in sorted(MODELS, key=lambda m: -len(ctx["by_model"].get(m["slug"], []))) if ctx["by_model"].get(m["slug"])][:8]
@@ -1368,21 +1418,23 @@ def page_home(out, ctx):
               "Použitý nebo vrácený telefon, který obchod vyčistil, otestoval a případně opravil (nejčastěji baterii nebo displej) a prodává ho se zárukou. "
               'Od bazarového kusu od soukromníka se liší zárukou a kontrolou. <a href="/pruvodce/repas-vs-bazar/">Repas, bazar, zánovní a rozbalený</a>'),
              ("Vyplatí se koupit repasovaný iPhone?",
-              "Většinou ano: stejný model stojí o pětinu až polovinu méně než nový. Vybírejte iPhone 11 nebo novější (dostávají aktuální iOS) a hlídejte kondici baterie."),
+              "Většinou ano: stejný model stojí o pětinu až polovinu méně než nový. Vybírejte iPhone 11 nebo novější (dostávají aktuální iOS) a hlídejte kondici baterie. "
+              '<a href="/pruvodce/vyplati-se-repasovany-iphone/">Kdy se repas vyplatí a kdy ne</a>'),
+             ("Kolik stojí repasovaný iPhone?", home_price_answer(ctx, low)),
              ("Odkud jsou ceny?", f"Z produktových exportů obchodů s iPhony, které stahujeme každou noc, a platných slevových kódů z affiliate sítě eHub. Nakupujete vždy přímo v obchodě."),
              ("Jakou záruku má repasovaný iPhone?",
               'Od obchodníka minimálně 12 měsíců a 14 dní na vrácení při nákupu přes internet. <a href="/pruvodce/zaruka/">Podrobně o záruce</a>')]
     body = f"""<section class="hero"><div class="wrap hero-in"><div class="hero-t">
 <p class="eyebrow">{nab(len(rf))} · ceny z dnešní noci</p>
-<h1>Repasovaný iPhone za&nbsp;cenu, která dává smysl</h1>
-<p class="lead">Vyberete model, barvu, paměť a kvalitu. My projdeme obchody s repasy i bazarové nabídky, započítáme slevové kódy a ukážeme, kde je to nejlevnější. Od <strong>{kc(low)}</strong>.</p>
+<h1>Repasované iPhony: nejlevnější repasovaný iPhone ze&nbsp;všech obchodů</h1>
+<p class="lead">Vyberete model, barvu, paměť a kvalitu. My projdeme obchody s repasovanými iPhony i bazarové nabídky, započítáme slevové kódy a ukážeme, kde je repasovaný iPhone nejlevnější. Od <strong>{kc(low)}</strong>.</p>
 <ul class="chips">{chips}</ul><p class="hero-cta"><a class="btn big" href="#modely">Vybrat model</a><a class="btn big ghost" href="#rozpocet">Vybrat podle rozpočtu</a></p></div>
 <div class="hero-art">{hero_img}{note}</div></div></section>
 <section class="steps wrap" aria-label="Jak to funguje"><ol>
 <li><img src="/img/ui/ic-tap.webp" alt="" width="64" height="64"><b>Vyberte model</b><span>od iPhonu 7 po 18 Pro</span></li>
 <li><img src="/img/ui/ic-swatches.webp" alt="" width="64" height="64"><b>Barvu a paměť</b><span>jen to, co je skladem</span></li>
 <li><img src="/img/ui/ic-search.webp" alt="" width="64" height="64"><b>Kvalitu A, B nebo C</b><span>a máte nejlevnější obchod</span></li></ol></section>
-<section class="sec wrap" id="modely"><h2>Vyberte model</h2>{"".join(fams)}</section>
+<section class="sec wrap" id="modely"><h2>Repasované iPhony podle modelu</h2>{"".join(fams)}</section>
 {f'<section class="sec wrap"><h2>Slevové kódy, které teď platí</h2><p class="muted">V cenách na webu už jsou započítané. Kód zadáte v košíku obchodu.</p><ul class="cpns">{cps}</ul></section>' if cps else ''}
 <section class="sec wrap" id="rozpocet"><h2>Vyberte podle rozpočtu</h2><p class="muted">Tři tipy pro každý rozpočet z dnešních nabídek ve stavu A+, A nebo B, s tím, co za příplatek dostanete.</p>
 <div class="bgrid">{"".join(budget_html(ctx, b, u) for b, u in BUDGETS)}</div>
@@ -1396,6 +1448,7 @@ Funkčně jsou všechny telefony v pořádku, liší se vzhledem. <a href="/pruv
 <li><img src="/img/ui/ic-battery.webp" alt="" width="56" height="56" loading="lazy"><b>Baterie pod kontrolou</b><span>kde ji obchod uvádí, ukážeme kondici</span></li>
 <li><img src="/img/ui/ic-eco.webp" alt="" width="56" height="56" loading="lazy"><b>Šetrnější volba</b><span>telefon, který už jednou vyrobili</span></li></ul></section>
 <section class="sec wrap"><h2>Obchody ve srovnání</h2><ul class="logos">{logos}</ul></section>
+{home_numbers(ctx)}
 <section class="sec wrap prose catseo"><h2>Repasovaný, zánovní, nebo z bazaru?</h2>
 <p><strong>Repasovaný iPhone</strong> je použitý telefon, který obchod vyčistil, otestoval a podle potřeby opravil, nejčastěji vyměnil baterii. Prodává ho se zárukou
 nejméně 12 měsíců. <strong>Zánovní</strong> a rozbalené kusy jsou prakticky nové (u nás kvalita A+), <strong>bazarový</strong> telefon od soukromníka bývá nejlevnější,
@@ -1412,7 +1465,7 @@ v sekci <a href="/iphone-bazar/">iPhone bazar</a>.</p>
            "email": "info@repasovanyiphone.cz", "areaServed": {"@type": "Country", "name": "CZ"}}, faq_ld(items),
           {"@context": "https://schema.org", "@type": "ItemList", "itemListElement": [
               {"@type": "ListItem", "position": i + 1, "url": f'{SITE}/{m["slug"]}/', "name": m["name"]} for i, m in enumerate(pop)]}]
-    title = f"Repasovaný iPhone – srovnání cen obchodů od {kc_plain(low)}"
+    title = f"Repasované iPhony – srovnání cen obchodů od {kc_plain(low)}"
     desc = (f"{nab(len(rf)).capitalize()} repasovaných, zánovních a bazarových iPhonů od {kc(low)}. Vyberte model, barvu, paměť a kvalitu A, B nebo C, "
             "ukážeme nejlevnější obchod i slevové kódy.").replace(" ", " ")
     out.page("/", layout(ctx, path="/", title=title, desc=desc, body=body, ld=ld,
@@ -1913,7 +1966,7 @@ def seo_bazar(ctx, rows):
                       f'<td class="num newp">{kc(nw) if nw else "–"}</td></tr>')
     n_mp = sum(1 for o in used if o["shop"] in ("aukro", "allegro"))
     lead = (f'{nab(len(used)).capitalize()} použitých iPhonů od obchodů a firem od <strong>{kc(cheapest["pc"])}</strong>. '
-            f'Na rozdíl od inzerátů mají záruku a stav na jedné stupnici A, B, C. Proti novému ušetříte typicky <strong>{pr}&nbsp;%</strong>.')
+            f'Na rozdíl od inzerátů mají záruku a stav na jedné stupnici A, B, C. Proti novému ušetříte typicky <strong>{pr}&nbsp;%</strong>. Hledáte spíš <a href="/">repasované iPhony ve srovnání obchodů</a>?')
     sec = f"""<h2>iPhone z bazaru, ale se zárukou</h2>
 <p>Hledání „iPhone bazar“ obvykle končí na Bazoši nebo Sbazaru: levné inzeráty, ale bez záruky, bez možnosti vrácení a s rizikem zamčeného iCloudu.
 Tady najdete <strong>použité iPhony od obchodů</strong> (MobileGear, Smarty, JabkoLevně, iPhoneMarket) a od firemních prodejců na Aukru a Allegru ({nab(n_mp)}).
