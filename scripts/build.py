@@ -2012,6 +2012,12 @@ Ceny se mezi obchody liší i o tisíce korun, proto u každého modelu ukazujem
 
 CAT_SEO = {"/iphone-bazar/": ("fam", seo_bazar), "/levny-iphone/": ("price", seo_levny), "/novy-iphone/": ("cur", seo_novy)}
 CAT_META = {
+    "/iphone-do-5000-kc/": ("iPhone do 5000 Kč: repasy a bazar, které se vyplatí",
+                            "iPhone do 5000 Kč: které repasované a bazarové modely dnes koupíte, od {low}. Tři tipy podle ceny a na co si dát pozor u podpory iOS a baterie."),
+    "/iphone-do-10000-kc/": ("iPhone do 10000 Kč: nejnovější repasy a bazar",
+                             "iPhone do 10000 Kč: nejnovější repasované a bazarové modely, které dnes seženete, od {low}. Tři tipy, co dostanete navíc oproti 5000 Kč."),
+    "/iphone-do-15000-kc/": ("iPhone do 15000 Kč: nejnovější repasy a bazar",
+                             "iPhone do 15000 Kč: nejnovější repasy a bazar včetně modelů s USB-C a Apple Intelligence, od {low}. Tři tipy podle ceny a výbavy."),
     "/iphone-bazar/": ("iPhone bazar – použité iPhony od {low} se zárukou",
                        "Použité a bazarové iPhony od {low} z obchodů i od firem na Aukru a Allegru, se zárukou a kvalitou A, B, C. Kolik stojí použitý iPhone a jak ho koupit bezpečně."),
     "/levny-iphone/": ("Levný iPhone – iPhone levně dnes od {low}",
@@ -2141,6 +2147,28 @@ def shop_review(ctx, s, of):
               f'Jak obchody srovnáváme, vysvětluje stránka <a href="/o-webu/">o webu</a>, přehled obchodů je v <a href="/obchody/">srovnání obchodů</a>.</p></section>')
 
 
+def shop_desc(sh, of):
+    """Meta description of /obchody/<shop>/: offer count and price, then the facts the shop's own terms give (warranty, shipping, buy-back);
+    never longer than 160 characters (parts are dropped from the end)."""
+    t = sh.get("terms") or {}
+    low = min(o["pc"] for o in of)
+    parts = [f"iPhony z {sh['name']}: {nab(len(of))} od {kc(low)}, kvalita na jedné stupnici a platné slevové kódy."]
+    war = ((t.get("sg") or {}).get("*") or {}).get("war")
+    if war:
+        parts.append(f"Záruka {war} {plural(war, 'měsíc', 'měsíce', 'měsíců')}" + (f", {t['ship']}." if t.get("ship") else "."))
+    elif t.get("ship"):
+        parts.append(t["ship"][0].upper() + t["ship"][1:] + ".")
+    if len(parts) == 1:
+        parts.append("Záruku a vrácení určuje prodejce.")
+    if t.get("vykup"):
+        parts.append("Včetně výkupu starého iPhonu.")
+    out = parts[0]
+    for x in parts[1:]:
+        if len(out) + 1 + len(x) <= 160:
+            out += " " + x
+    return out
+
+
 def page_shops(out, ctx):
     li = "".join(f'<li><a class="shopc" href="/obchody/{s}/">{shop_logo(s, 30)}<span>{nab(ctx["shop_count"][s])}'
                  f'{" · slevový kód" if ctx["coupons"].get(s) else ""}</span></a></li>' for s in ctx["shop_ids"])
@@ -2176,12 +2204,15 @@ def page_shops(out, ctx):
         if s in KRATKERECENZE:
             ext += (f'<p>Jak u {E(sh["name"])} probíhá doprava, vrácení a reklamace, shrnuje '
                     f'<a href="{KRATKERECENZE[s]}">recenze {E(sh["name"])} na Kratkerecenze.cz</a>.</p>')
+        if s in VYK_SHOPS and (SHOP[s].get("terms") or {}).get("vykup"):
+            ext += (f'<p>Prodáváte starý telefon? Podívejte se, <a href="/vykup-iphonu/{s}/">kolik {E(sh["name"])} dává za výkup iPhonu</a> '
+                    f'podle modelu, paměti a stavu.</p>')
         body = f"""<div class="wrap"><header class="mhead shophead">{shop_logo(s, 40)}<h1>{E(sh["name"])}: iPhony a ceny</h1><p class="lead">{info.get("lead", "")}</p>{cbox}{cta}</header>
 <section class="sec two"><div class="prose">{info.get("text", "")}{ext}<h2>Nabídka podle kvality</h2><ul class="gdist">{dist}</ul></div>
 <aside class="card"><dl class="specs"><dt>Nabídek</dt><dd>{num(len(of))}</dd><dt>Cena od</dt><dd>{kc(min(o["pc"] for o in of))}</dd><dt>Web</dt><dd>{E(sh["domain"])}</dd></dl></aside></section>
 {review}<section class="sec"><h2>Nejlevnější kus každého modelu</h2>{cat_rows(ctx, rows, 30)}</section></div>"""
         out.page(f"/obchody/{s}/", layout(ctx, path=f"/obchody/{s}/", title=((f"{sh['name']} recenze: nabídka, ceny, slevový kód a výkup" if (sh.get("terms") or {}).get("vykup") else f"{sh['name']} recenze: nabídka, ceny a slevový kód") if s in REVIEW_SHOPS else f"{sh['name']} – iPhony, ceny a slevové kódy"),
-                                          desc=f"iPhony z {sh['name']}: {nab(len(of))} od {kc(min(o['pc'] for o in of))}, kvalita na jedné stupnici a platné slevové kódy.".replace(" ", " "),
+                                          desc=shop_desc(sh, of),
                                           body=body, crumbs=[("/", "Repasované iPhony"), ("/obchody/", "Obchody"), (f"/obchody/{s}/", sh["name"])], index=len(of) >= 5),
                  index=len(of) >= 5)
 
@@ -2760,7 +2791,7 @@ Kódy s podmínkami, které neumíme ověřit, jen zobrazíme. Kód zadáte v ko
 spolehlivě zařadit, do srovnání nebereme. <a href="/pruvodce/stavy/">Převodník stavů</a></p>
 <h2>Co nezaručujeme</h2><p>Ceny a dostupnost se během dne mění. Platí vždy údaj v obchodě, nákup i reklamaci řešíte přímo s ním.</p>
 <h2>Kontakt</h2><p>Chyba v nabídce, nový obchod nebo spolupráce: <a href="mailto:info@repasovanyiphone.cz">info@repasovanyiphone.cz</a></p></article></div>"""
-    out.page("/o-webu/", layout(ctx, path="/o-webu/", title="O webu – jak srovnáváme iPhony a jak vyděláváme", desc="Odkud jsou data, jak převádíme kvalitu, jak počítáme slevové kódy a jak web vydělává.",
+    out.page("/o-webu/", layout(ctx, path="/o-webu/", title="O webu – jak srovnáváme iPhony a jak vyděláváme", desc="Odkud jsou data, jak převádíme stav na stupnici A+ až C, jak počítáme slevové kódy a jak web vydělává. Kdo za srovnávačem stojí a jak nás kontaktovat.",
                                 body=body, crumbs=[("/", "Repasované iPhony"), ("/o-webu/", "O webu")]))
 
 
