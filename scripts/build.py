@@ -1554,7 +1554,10 @@ CAT_TEXT = {
                             "Od iPhonu 15 mají USB-C a od 15 Pro podporu Apple Intelligence. Rozdíly mezi sousedními modely ukazují <a href=\"/srovnani/\">srovnání modelů</a>, doporučení podle rozpočtu je v článku <a href=\"/jaky-iphone-koupit/\">jaký iPhone koupit</a>.</p>"
                             "<p>Když nechcete platit najednou, některé obchody nabízejí splátky při objednávce a na telefon od 10 000 Kč jde i půjčka, viz <a href=\"/iphone-na-splatky/?z=iphone-do-15000-kc\" data-loan=\"cat\">iPhone na splátky</a>.</p>",
     "/iphone-pro-deti/": "<h2>Proč repas pro dítě</h2><p>Dětský telefon dostane obal, spadne a za dva roky se vymění. Repas v kvalitě B nebo C ušetří peníze a pořád podporuje "
-                         "Čas u obrazovky a rodičovskou kontrolu. Vybírejte modely s aktuálním iOS a menší velikostí do ruky.</p>",
+                         "Čas u obrazovky a rodičovskou kontrolu. Vybírejte modely s aktuálním iOS a menší velikostí do ruky.</p>"
+                         "<p>Chystáte iPhone jako dárek pod stromeček? Další nápady pro náctileté, od techniky po hry a zážitky, najdete v tipech na "
+                         "<a href=\"https://pranicky.cz/tipy-na-darky/pro-teenagery\">dárky pro teenagery</a> na Přáničkách. Dítě si tam může zdarma založit "
+                         "vlastní seznam přání a poslat ho rodině odkazem; kdo dárek kupuje, si ho anonymně zamluví, takže se nic nekoupí dvakrát.</p>",
 }
 
 
