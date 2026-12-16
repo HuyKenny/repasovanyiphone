@@ -2256,7 +2256,7 @@ def page_shops(out, ctx):
         ext = ""
         if s in KUPONMAT_STORE:
             ext += (f'<p>Další slevové kódy a akce {E(sh["name"])} včetně jejich platnosti najdete na stránce '
-                    f'<a href="https://kuponmat.cz/shop/{KUPONMAT_STORE[s]}/">kódy {E(sh["name"])} na Kuponmat.cz</a>.</p>')
+                    f'<a href="https://kuponmat.cz/shop/{KUPONMAT_STORE[s]}/" rel="nofollow">kódy {E(sh["name"])} na Kuponmat.cz</a>.</p>')
         if s in KRATKERECENZE:
             ext += (f'<p>Jak u {E(sh["name"])} probíhá doprava, vrácení a reklamace, shrnuje '
                     f'<a href="{KRATKERECENZE[s]}">recenze {E(sh["name"])} na Kratkerecenze.cz</a>.</p>')
