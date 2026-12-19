@@ -444,15 +444,15 @@ def _ink(sid):
 def logo_k(sid):
     """Optical size factor so all shop logos look about equally big at the same nominal height: the geometric mean of
     equal bounding-box area (h ~ 1/sqrt(w/h)) and equal ink (h ~ 1/sqrt(w/h * opaque share), against the median logo).
-    Thin wordmarks (iPhoneMarket) grow, wide or heavy ones (Smarty, iSTYLE) shrink. Clamped to 0.75-1.2."""
+    Thin wordmarks (iPhoneMarket) grow, wide or heavy ones (Smarty, iSTYLE) shrink. Clamped to 0.72-1.3."""
     me = _ink(sid)
     if not me:
         return 1.0
     allv = sorted(r * d for r, d in filter(None, (_ink(f.stem) for f in (APP / "static/img/shops").glob("*.webp"))))
     med = allv[len(allv) // 2]
     r, d = me
-    k = ((LOGO_RATIO / r) ** 0.5 * (med / (r * d)) ** 0.5) ** 0.5
-    return round(min(1.2, max(0.75, k)), 3)
+    k = (LOGO_RATIO / r) ** 0.5 * (med / (r * d)) ** 0.15           # logo files are trimmed to their ink: equal bounding-box area, a light correction for ink weight
+    return round(min(1.3, max(0.72, k)), 3)
 
 
 def logo_src(sid):
@@ -2226,7 +2226,7 @@ def shop_desc(sh, of):
 
 
 def page_shops(out, ctx):
-    li = "".join(f'<li><a class="shopc" href="/obchody/{s}/">{shop_logo(s, 30)}<span>{nab(ctx["shop_count"][s])}'
+    li = "".join(f'<li><a class="shopc" href="/obchody/{s}/"><span class="shopc-l">{shop_logo(s, 30)}</span><span>{nab(ctx["shop_count"][s])}'
                  f'{" · slevový kód" if ctx["coupons"].get(s) else ""}</span></a></li>' for s in ctx["shop_ids"])
     body = (f'<div class="wrap"><header class="mhead"><h1>Obchody s repasovanými iPhony ve srovnání</h1><p class="lead">Odkud bereme nabídky, kolik jich má který obchod, '
             f'za kolik nejlevněji prodává a jaké slevové kódy platí. Data z {date_cz(TODAY)}.</p></header><ul class="shopgrid">{li}</ul>'

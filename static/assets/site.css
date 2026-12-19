@@ -299,6 +299,7 @@ html[lang=cs] .langs a[data-lang=cs],html[lang=uk] .langs a[data-lang=uk],html[l
 .shopc{display:flex;flex-direction:column;gap:12px;align-items:flex-start;padding:22px;border:1px solid var(--line);border-radius:var(--r);text-decoration:none}
 .shopc:hover{box-shadow:var(--shadow);color:var(--ink)}
 .shopc .slogo{height:calc(30px*var(--k,1))}
+.shopc .shopc-l{display:flex;align-items:center;height:44px}
 .shopc span{color:var(--muted);font-size:.9rem}
 .shophead .slogo{height:calc(40px*var(--k,1));margin-bottom:14px}
 
