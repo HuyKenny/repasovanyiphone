@@ -167,7 +167,12 @@ def xml_offers(shop, resp):
         if not (pid and title and url and price > 0) or not is_phone(title) or (skip_title and skip_title.search(title)):
             continue
         url = url.replace("&amp;", "&")
-        yield {"id": pid, "grp": d.get("ITEMGROUP_ID") or d.get("item_group_id") or "", "t": title.strip(), "d": clean(desc), "url": url, "go": pre + quote(url, safe="") if pre else url,
+        if shop.get("network") == "alza":                  # the feed links carry the feed owner's idp/banner_id -> replace with ours (deeplink = product URL + our params)
+            url = url.split("?", 1)[0]
+            go = f'{url}?idp={shop["alza_idp"]}&banner_id={shop["alza_banner"]}'
+        else:
+            go = pre + quote(url, safe="") if pre else url
+        yield {"id": pid, "grp": d.get("ITEMGROUP_ID") or d.get("item_group_id") or "", "t": title.strip(), "d": clean(desc), "url": url, "go": go,
                "img": img or "", "p": price, "was": was, "fcond": prm.get("condition", ""), "cat": html.unescape(cat),
                "prm": {k: v[:80] for k, v in prm.items() if v and len(k) < 40}}
 

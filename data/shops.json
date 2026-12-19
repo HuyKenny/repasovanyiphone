@@ -357,6 +357,40 @@
    "lh": 120,
    "logo_src": 23106,
    "note_network": "3. 12. 2026: Dognet added repasovanyiphone.cz, own channel TaDdqMtm."
+  },
+  {
+   "id": "alza",
+   "name": "Alza.cz",
+   "domain": "alza.cz",
+   "network": "alza",
+   "alza_idp": "9648",
+   "alza_banner": "145717",
+   "role": "new",
+   "color": "#0087CD",
+   "terms": {
+    "checked": "2026-12-19",
+    "src": [
+     "https://www.alza.cz/reklamace"
+    ],
+    "sg": {
+     "*": {
+      "war": 24
+     },
+     "nový": {
+      "bat": [
+       "nova",
+       100
+      ],
+      "war": 24
+     }
+    }
+   },
+   "new_only": true,
+   "feed_key": "alza",
+   "logo": "/img/shops/alza.webp",
+   "lw": 360,
+   "lh": 105,
+   "note_network": "19. 12. 2026: own Alza affiliate link idp=9648 banner_id=145717; feed id 32745 (Google format) has new iPhones only (+1 OpenBox, excluded)."
   }
  ]
 }
