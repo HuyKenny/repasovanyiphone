@@ -2068,7 +2068,7 @@ Ceny se mezi obchody liší i o tisíce korun, proto u každého modelu ukazujem
 
 CAT_SEO = {"/iphone-bazar/": ("fam", seo_bazar), "/levny-iphone/": ("price", seo_levny), "/novy-iphone/": ("cur", seo_novy)}
 CAT_META = {
-    "/iphone-do-5000-kc/": ("iPhone do 5000 Kč: repasy a bazar, které se vyplatí",
+    "/iphone-do-5000-kc/": ("iPhone do 5000 Kč: repasy a bazar od {low}",
                             "iPhone do 5000 Kč: které repasované a bazarové modely dnes koupíte, od {low}. Tři tipy podle ceny a na co si dát pozor u podpory iOS a baterie."),
     "/iphone-do-10000-kc/": ("iPhone do 10000 Kč: nejnovější repasy a bazar",
                              "iPhone do 10000 Kč: nejnovější repasované a bazarové modely, které dnes seženete, od {low}. Tři tipy, co dostanete navíc oproti 5000 Kč."),
